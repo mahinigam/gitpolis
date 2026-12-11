@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import type { CityBlueprint, WeatherMode } from '../../domain/city/types';
+import type { CityBlueprint, RideTarget, WeatherMode } from '../../domain/city/types';
 import type { BuiltBuilding } from '../builders/buildingFactory';
-import type { BuiltEnvironment } from '../builders/environmentFactory';
+import type { BuiltEnvironment, TransitCurveSpec } from '../builders/environmentFactory';
+import type { BuiltTransitCorridor } from '../builders/municipalDecorators';
 import { SeededRNG } from '../../domain/prng';
 
 interface VehicleAgent {
@@ -19,6 +20,7 @@ interface VehicleAgent {
 
 interface CitizenAgent {
   mesh: THREE.Group;
+  umbrella: THREE.Mesh;
   centerX: number;
   centerZ: number;
   halfW: number;
@@ -33,6 +35,7 @@ interface CitizenAgent {
 
 interface BoatAgent {
   group: THREE.Group;
+  wake: THREE.Mesh;
   mode: 'canal' | 'harbor';
   param: number;
   speed: number;
@@ -53,12 +56,32 @@ interface BirdAgent {
   flapPhase: number;
 }
 
+interface TransitPodAgent {
+  mesh: THREE.Mesh;
+  curve: THREE.QuadraticBezierCurve3;
+  t: number;
+  speed: number;
+  dir: 1 | -1;
+  isAI: boolean;
+}
+
+interface CelebrationBurst {
+  points: THREE.Points;
+  velocities: Float32Array;
+  age: number;
+  lifetime: number;
+}
+
 export class CityLifeSystem {
   readonly root = new THREE.Group();
   private vehicles: VehicleAgent[] = [];
   private citizens: CitizenAgent[] = [];
   private boats: BoatAgent[] = [];
   private birds: BirdAgent[] = [];
+  private transitPods: TransitPodAgent[] = [];
+  private aiPodsGroup = new THREE.Group();
+  private celebrationBursts: CelebrationBurst[] = [];
+
   private headlightMat: THREE.MeshStandardMaterial;
   private taillightMat: THREE.MeshStandardMaterial;
 
@@ -74,10 +97,36 @@ export class CityLifeSystem {
   private motesBaseY: Float32Array;
   private motesCount = 140;
 
-  constructor(blueprint: CityBlueprint) {
+  // Foundry steam particles
+  private steamPoints: THREE.Points | null = null;
+  private steamPositions: Float32Array | null = null;
+  private steamAges: Float32Array | null = null;
+  private steamOrigins: THREE.Vector3[] = [];
+
+  // Drifting cherry blossom petals
+  private petalPoints: THREE.Points | null = null;
+  private petalPositions: Float32Array | null = null;
+  private petalPhases: Float32Array | null = null;
+  private cherryOrigins: THREE.Vector3[] = [];
+
+  // Reusable scratch vectors (zero allocation in update loop)
+  private _podPos = new THREE.Vector3();
+  private _podNext = new THREE.Vector3();
+
+  constructor(
+    blueprint: CityBlueprint,
+    transitCurves: TransitCurveSpec[] = [],
+    steamOrigins: THREE.Vector3[] = [],
+    cherryOrigins: THREE.Vector3[] = []
+  ) {
     this.root.name = 'living-town-system';
+    this.aiPodsGroup.name = 'ai-transit-pods';
+    this.root.add(this.aiPodsGroup);
+
     const rng = new SeededRNG(blueprint.seed + 777);
     this.rainBounds = blueprint.islandRadius * 1.35;
+    this.steamOrigins = steamOrigins;
+    this.cherryOrigins = cherryOrigins;
 
     this.headlightMat = new THREE.MeshStandardMaterial({
       color: '#fff9e0',
@@ -94,6 +143,7 @@ export class CityLifeSystem {
     this.initCitizens(blueprint, rng);
     this.initBoats(blueprint, rng);
     this.initBirds(blueprint, rng);
+    this.initTransitPods(transitCurves, rng);
 
     const rain = this.createRainSystem(rng);
     this.rainPoints = rain.points;
@@ -105,6 +155,13 @@ export class CityLifeSystem {
     this.motesPositions = motes.positions;
     this.motesBaseY = motes.baseY;
     this.root.add(this.motesPoints);
+
+    if (steamOrigins.length > 0) {
+      this.initSteamSystem(rng);
+    }
+    if (cherryOrigins.length > 0) {
+      this.initPetalSystem(rng);
+    }
   }
 
   private initVehicles(blueprint: CityBlueprint, rng: SeededRNG) {
@@ -143,7 +200,6 @@ export class CityLifeSystem {
         car.add(windowBand);
       }
 
-      // Tiny wheels
       for (const sx of [-wid * 0.48, wid * 0.48]) {
         for (const sz of [-len * 0.3, len * 0.3]) {
           const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.08, 6), wheelMat);
@@ -153,7 +209,6 @@ export class CityLifeSystem {
         }
       }
 
-      // Headlights & Taillights
       const hl = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.72, 0.08, 0.05), this.headlightMat);
       hl.position.set(0, 0.24, len / 2 + 0.01);
       car.add(hl);
@@ -183,7 +238,9 @@ export class CityLifeSystem {
 
   private initCitizens(blueprint: CityBlueprint, rng: SeededRNG) {
     const coatColors = ['#ef4444', '#2563eb', '#f59e0b', '#10b981', '#8b5cf6', '#ec4899', '#0f766e', '#f8fafc', '#334155'];
+    const umbrellaColors = ['#fbbf24', '#38bdf8', '#f43f5e', '#34d399', '#a78bfa', '#fb923c', '#f8fafc'];
     const headMat = new THREE.MeshStandardMaterial({ color: '#f3d1b0', roughness: 0.7 });
+    const umbrellaGeo = new THREE.ConeGeometry(0.24, 0.11, 7);
 
     const makePerson = () => {
       const p = new THREE.Group();
@@ -196,15 +253,27 @@ export class CityLifeSystem {
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), headMat);
       head.position.y = 0.44;
       p.add(head);
-      return p;
+
+      // Rain umbrella (pops open smoothly when weather === 'rain')
+      const umbrellaMat = new THREE.MeshStandardMaterial({
+        color: rng.pick(umbrellaColors),
+        roughness: 0.45,
+        side: THREE.DoubleSide,
+      });
+      const umbrella = new THREE.Mesh(umbrellaGeo, umbrellaMat);
+      umbrella.position.set(0, 0.64, 0);
+      umbrella.visible = false;
+      p.add(umbrella);
+
+      return { p, umbrella };
     };
 
-    // Plaza strolling citizens
     for (let i = 0; i < 14; i++) {
-      const p = makePerson();
+      const { p, umbrella } = makePerson();
       this.root.add(p);
       this.citizens.push({
         mesh: p,
+        umbrella,
         centerX: 0,
         centerZ: 0,
         halfW: rng.range(4.4, 7.2),
@@ -218,14 +287,14 @@ export class CityLifeSystem {
       });
     }
 
-    // District sidewalk commuters scaled by district vitality & star popularity!
     for (const d of blueprint.districts) {
       const count = Math.max(2, Math.min(7, Math.round(d.pedestrianDensity * 4.5)));
       for (let i = 0; i < count; i++) {
-        const p = makePerson();
+        const { p, umbrella } = makePerson();
         this.root.add(p);
         this.citizens.push({
           mesh: p,
+          umbrella,
           centerX: d.x,
           centerZ: d.z,
           halfW: d.width / 2 - 0.55,
@@ -245,6 +314,13 @@ export class CityLifeSystem {
     const hullColors = ['#b45309', '#f8fafc', '#1d4ed8', '#be123c', '#0f766e'];
     const sailMat = new THREE.MeshStandardMaterial({ color: '#fdfbf7', roughness: 0.65, side: THREE.DoubleSide });
     const mastMat = new THREE.MeshStandardMaterial({ color: '#785a3a', roughness: 0.8 });
+    const wakeMat = new THREE.MeshBasicMaterial({
+      color: '#e0f7ff',
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
 
     const makeBoat = (isSailboat: boolean) => {
       const g = new THREE.Group();
@@ -277,7 +353,6 @@ export class CityLifeSystem {
         sail.castShadow = true;
         g.add(sail);
       } else {
-        // Canal water taxi cabin
         const cabin = new THREE.Mesh(
           new THREE.BoxGeometry(0.5, 0.34, 0.85),
           new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.4 })
@@ -285,16 +360,33 @@ export class CityLifeSystem {
         cabin.position.set(0, 0.34, -0.15);
         g.add(cabin);
       }
-      return g;
+
+      // Trailing translucent V-wake foam behind stern
+      const wakeShape = new THREE.Shape();
+      wakeShape.moveTo(-0.22, 0);
+      wakeShape.lineTo(0.22, 0);
+      wakeShape.lineTo(0.75, -2.2);
+      wakeShape.lineTo(-0.75, -2.2);
+      wakeShape.closePath();
+      const wake = new THREE.Mesh(new THREE.ShapeGeometry(wakeShape), wakeMat);
+      wake.rotation.x = -Math.PI / 2;
+      wake.position.set(0, 0.02, -0.95);
+      g.add(wake);
+
+      const rideTag: RideTarget = isSailboat ? 'sailboat' : 'canal_boat';
+      g.traverse((o) => {
+        o.userData.rideTarget = rideTag;
+      });
+      return { g, wake };
     };
 
     const canalSpan = blueprint.islandRadius * 0.92;
-    // 3 canal ferry boats gliding smoothly along the central canal
     for (let i = 0; i < 3; i++) {
-      const boat = makeBoat(false);
-      this.root.add(boat);
+      const { g, wake } = makeBoat(false);
+      this.root.add(g);
       this.boats.push({
-        group: boat,
+        group: g,
+        wake,
         mode: 'canal',
         param: rng.range(-canalSpan, canalSpan),
         speed: rng.range(1.6, 2.5),
@@ -305,12 +397,12 @@ export class CityLifeSystem {
       });
     }
 
-    // 5 harbor sailboats circling gently around the coastal island
     for (let i = 0; i < 5; i++) {
-      const boat = makeBoat(true);
-      this.root.add(boat);
+      const { g, wake } = makeBoat(true);
+      this.root.add(g);
       this.boats.push({
-        group: boat,
+        group: g,
+        wake,
         mode: 'harbor',
         param: (i / 5) * Math.PI * 2,
         speed: rng.range(0.035, 0.065) * (i % 2 === 0 ? 1 : -1),
@@ -333,6 +425,9 @@ export class CityLifeSystem {
       const rightWing = new THREE.Mesh(wingGeo, birdMat);
       rightWing.position.x = 0.22;
       g.add(leftWing, rightWing);
+      g.traverse((o) => {
+        o.userData.rideTarget = 'seabird';
+      });
       this.root.add(g);
 
       this.birds.push({
@@ -346,6 +441,174 @@ export class CityLifeSystem {
         flapPhase: rng.range(0, Math.PI * 2),
       });
     }
+  }
+
+  private initTransitPods(curves: TransitCurveSpec[], rng: SeededRNG) {
+    const podGeo = new THREE.SphereGeometry(0.22, 8, 8);
+    for (const spec of curves) {
+      const mat = new THREE.MeshBasicMaterial({ color: spec.color });
+      const mesh = new THREE.Mesh(podGeo, mat);
+      this.root.add(mesh);
+      this.transitPods.push({
+        mesh,
+        curve: spec.curve,
+        t: rng.next(),
+        speed: spec.speed,
+        dir: rng.chance(0.5) ? 1 : -1,
+        isAI: false,
+      });
+    }
+  }
+
+  setAICorridors(corridors: BuiltTransitCorridor[]) {
+    while (this.aiPodsGroup.children.length > 0) {
+      const c = this.aiPodsGroup.children[0] as THREE.Mesh;
+      this.aiPodsGroup.remove(c);
+      c.geometry?.dispose();
+      (c.material as THREE.Material)?.dispose();
+    }
+    this.transitPods = this.transitPods.filter((p) => !p.isAI);
+
+    for (const cor of corridors) {
+      const podCount = Math.min(3, Math.max(1, Math.round(cor.bandwidthWeight)));
+      for (let i = 0; i < podCount; i++) {
+        const podGeo = new THREE.CapsuleGeometry(0.16, 0.45, 4, 8);
+        podGeo.rotateX(Math.PI / 2);
+        const podMat = new THREE.MeshStandardMaterial({
+          color: '#ffffff',
+          emissive: cor.color,
+          emissiveIntensity: 1.8,
+          roughness: 0.15,
+        });
+        const mesh = new THREE.Mesh(podGeo, podMat);
+        this.aiPodsGroup.add(mesh);
+        this.transitPods.push({
+          mesh,
+          curve: cor.curve,
+          t: i / podCount,
+          speed: 0.28 + cor.bandwidthWeight * 0.04,
+          dir: i % 2 === 0 ? 1 : -1,
+          isAI: true,
+        });
+      }
+    }
+  }
+
+  private initSteamSystem(rng: SeededRNG) {
+    const count = Math.min(90, this.steamOrigins.length * 10);
+    const positions = new Float32Array(count * 3);
+    const ages = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const origin = this.steamOrigins[i % this.steamOrigins.length];
+      ages[i] = rng.next();
+      positions[i * 3] = origin.x;
+      positions[i * 3 + 1] = origin.y + ages[i] * 5.0;
+      positions[i * 3 + 2] = origin.z;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      color: '#f1f5f9',
+      size: 0.72,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+    });
+    this.steamPoints = new THREE.Points(geo, mat);
+    this.steamPositions = positions;
+    this.steamAges = ages;
+    this.root.add(this.steamPoints);
+  }
+
+  private initPetalSystem(rng: SeededRNG) {
+    const count = Math.min(110, this.cherryOrigins.length * 8);
+    const positions = new Float32Array(count * 3);
+    const phases = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const origin = this.cherryOrigins[i % this.cherryOrigins.length];
+      phases[i] = rng.range(0, Math.PI * 2);
+      positions[i * 3] = origin.x + rng.range(-3, 3);
+      positions[i * 3 + 1] = origin.y + rng.range(0, 3.2);
+      positions[i * 3 + 2] = origin.z + rng.range(-3, 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      color: '#fbcfe8',
+      size: 0.28,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+    });
+    this.petalPoints = new THREE.Points(geo, mat);
+    this.petalPositions = positions;
+    this.petalPhases = phases;
+    this.root.add(this.petalPoints);
+  }
+
+  triggerCelebration(x: number, z: number, colorHex = '#fbbf24') {
+    const count = 48;
+    const positions = new Float32Array(count * 3);
+    const velocities = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = x;
+      positions[i * 3 + 1] = 6.5;
+      positions[i * 3 + 2] = z;
+
+      const theta = (i / count) * Math.PI * 2 + (i % 5) * 0.25;
+      const phi = ((i * 19) % 100) / 100 * Math.PI * 0.65;
+      const speed = 4.5 + ((i * 37) % 100) / 22;
+      velocities[i * 3] = Math.cos(theta) * Math.sin(phi) * speed;
+      velocities[i * 3 + 1] = Math.cos(phi) * speed + 4.8;
+      velocities[i * 3 + 2] = Math.sin(theta) * Math.sin(phi) * speed;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      color: new THREE.Color(colorHex),
+      size: 0.65,
+      transparent: true,
+      opacity: 1,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const points = new THREE.Points(geo, mat);
+    this.root.add(points);
+    this.celebrationBursts.push({ points, velocities, age: 0, lifetime: 2.2 });
+  }
+
+  getRidePose(target: RideTarget, outPos: THREE.Vector3, outLookAt: THREE.Vector3): boolean {
+    if (target === 'canal_boat') {
+      const boat = this.boats.find((b) => b.mode === 'canal');
+      if (!boat) return false;
+      const p = boat.group.position;
+      const fwdX = boat.dir === 1 ? 1 : -1;
+      outPos.set(p.x - fwdX * 3.8, 2.35, p.z + 1.8);
+      outLookAt.set(p.x + fwdX * 10.5, 2.6, p.z - 0.8);
+      return true;
+    }
+    if (target === 'sailboat') {
+      const boat = this.boats.find((b) => b.mode === 'harbor');
+      if (!boat) return false;
+      const p = boat.group.position;
+      const tx = -Math.sin(boat.param) * Math.sign(boat.speed);
+      const tz = Math.cos(boat.param) * Math.sign(boat.speed);
+      outPos.set(p.x - tx * 5.2 + p.x * 0.08, 3.6, p.z - tz * 5.2 + p.z * 0.08);
+      outLookAt.set(p.x * 0.35 + tx * 8, 5.2, p.z * 0.35 + tz * 8);
+      return true;
+    }
+    if (target === 'seabird') {
+      const bird = this.birds[0];
+      if (!bird) return false;
+      const p = bird.group.position;
+      const tx = -Math.sin(bird.angle);
+      const tz = Math.cos(bird.angle);
+      outPos.set(p.x - tx * 4.5, p.y + 1.4, p.z - tz * 4.5);
+      outLookAt.set(p.x * 0.4 + tx * 12, p.y * 0.38, p.z * 0.4 + tz * 12);
+      return true;
+    }
+    return false;
   }
 
   private createRainSystem(rng: SeededRNG) {
@@ -404,9 +667,9 @@ export class CityLifeSystem {
     weather: WeatherMode,
     timelineMs: number,
     buildings: BuiltBuilding[],
-    env: BuiltEnvironment
+    env: BuiltEnvironment,
+    showTransitLinks = true
   ) {
-    // Update vehicle lights intensity based on dusk/night
     this.headlightMat.emissiveIntensity = 0.2 + nightFactor * 2.2;
     this.taillightMat.emissiveIntensity = 0.25 + nightFactor * 1.8;
 
@@ -436,11 +699,13 @@ export class CityLifeSystem {
       v.group.rotation.y = Math.atan2(dx * v.dir, dz * v.dir);
     }
 
-    // 2. Tiny Commuters strolling around plazas & district blocks
+    // 2. Commuters strolling around plazas & districts (umbrellas pop open in rain!)
+    const isRaining = weather === 'rain';
     for (const c of this.citizens) {
       const active = timelineMs >= c.foundedAt;
       c.mesh.visible = active;
       if (!active) continue;
+      c.umbrella.visible = isRaining;
 
       if (c.isPlaza) {
         c.perimeterPos += dt * c.speed;
@@ -479,10 +744,11 @@ export class CityLifeSystem {
       }
     }
 
-    // 3. Canal ferries & harbor sailboats
+    // 3. Canal ferries & harbor sailboats + trailing water wakes
     for (const b of this.boats) {
       const waveBob = Math.sin(elapsed * 1.9 + b.param) * 0.05;
       const roll = Math.sin(elapsed * 1.4 + b.param * 2) * 0.04;
+      b.wake.scale.set(1, 0.85 + Math.sin(elapsed * 4 + b.param) * 0.15, 1);
       if (b.mode === 'canal') {
         b.param += dt * b.speed * b.dir;
         if (b.param > b.canalLimit) {
@@ -503,7 +769,7 @@ export class CityLifeSystem {
       }
     }
 
-    // 4. Soaring seabirds (quietly roost during heavy rain/night)
+    // 4. Soaring seabirds
     const birdsVisible = weather !== 'rain' && nightFactor < 0.72;
     for (const bird of this.birds) {
       bird.group.visible = birdsVisible;
@@ -519,13 +785,16 @@ export class CityLifeSystem {
       bird.rightWing.rotation.z = -flap;
     }
 
-    // 5. Swiveling Construction Cranes, Radar Dishes & Commit Pulse Beacons
+    // 5. Swiveling Construction Cranes, Radar Dishes, Framework Sculptures & Commit Pulse Beacons
     for (const b of buildings) {
       if (b.craneJib) {
         b.craneJib.rotation.y = Math.sin(elapsed * 0.32 + b.blueprint.seed) * 1.1;
       }
       if (b.radarDish) {
         b.radarDish.rotation.y += dt * 1.15;
+      }
+      for (const prop of b.spinningProps) {
+        prop.rotation.y += dt * 0.72;
       }
       if (b.pulseRing) {
         const cycle = (elapsed * 0.55) % 1;
@@ -537,7 +806,42 @@ export class CityLifeSystem {
       }
     }
 
-    // 6. Plaza orbiting star rings, fountain water jets & drifting clouds
+    // 6. Animated Transit Shuttles along regular & AI corridors
+    for (const pod of this.transitPods) {
+      pod.mesh.visible = showTransitLinks;
+      if (!showTransitLinks) continue;
+      pod.t += dt * pod.speed * pod.dir;
+      if (pod.t > 1) {
+        pod.t = 1;
+        pod.dir = -1;
+      } else if (pod.t < 0) {
+        pod.t = 0;
+        pod.dir = 1;
+      }
+      pod.curve.getPoint(pod.t, this._podPos);
+      pod.mesh.position.copy(this._podPos);
+      if (pod.isAI) {
+        const nextT = Math.min(1, Math.max(0, pod.t + 0.02 * pod.dir));
+        pod.curve.getPoint(nextT, this._podNext);
+        pod.mesh.lookAt(this._podNext);
+      }
+    }
+
+    // 7. Gentle Wind Sway on Trees
+    const windAmp = weather === 'rain' ? 0.075 : 0.032;
+    const windFreq = weather === 'rain' ? 2.6 : 1.35;
+    for (const pt of env.perimeterTrees) {
+      pt.mesh.rotation.z = Math.sin(elapsed * windFreq + pt.phase) * windAmp;
+    }
+    for (const dGroup of env.districtGroups.values()) {
+      for (const tr of dGroup.trees) {
+        if (tr.mesh.visible) {
+          tr.mesh.rotation.z = Math.sin(elapsed * windFreq + tr.phase) * windAmp;
+        }
+      }
+    }
+
+    // 8. Plaza orbiting star rings, fountain water jets & drifting clouds
     env.plazaRings.forEach((ring, idx) => {
       ring.rotation.z += dt * (0.28 + idx * 0.08) * (idx % 2 === 0 ? 1 : -1);
       ring.rotation.y += dt * 0.16;
@@ -559,9 +863,66 @@ export class CityLifeSystem {
       }
     }
 
-    // 7. Reactive Weather: Rain Streaks
-    this.rainPoints.visible = weather === 'rain';
-    if (weather === 'rain') {
+    // 9. Rising Foundry Steam Plumes
+    if (this.steamPoints && this.steamPositions && this.steamAges && this.steamOrigins.length > 0) {
+      const count = this.steamAges.length;
+      for (let i = 0; i < count; i++) {
+        this.steamAges[i] = (this.steamAges[i] + dt * 0.38) % 1;
+        const a = this.steamAges[i];
+        const origin = this.steamOrigins[i % this.steamOrigins.length];
+        this.steamPositions[i * 3] = origin.x + Math.sin(elapsed * 1.4 + i) * a * 0.9 + a * 0.7;
+        this.steamPositions[i * 3 + 1] = origin.y + a * 5.2;
+        this.steamPositions[i * 3 + 2] = origin.z + Math.cos(elapsed * 1.2 + i) * a * 0.7;
+      }
+      (this.steamPoints.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    }
+
+    // 10. Drifting Cherry Blossom Petals
+    if (this.petalPoints && this.petalPositions && this.petalPhases && this.cherryOrigins.length > 0) {
+      this.petalPoints.visible = weather !== 'rain';
+      if (this.petalPoints.visible) {
+        const count = this.petalPhases.length;
+        for (let i = 0; i < count; i++) {
+          const origin = this.cherryOrigins[i % this.cherryOrigins.length];
+          this.petalPositions[i * 3] += Math.sin(elapsed * 1.1 + this.petalPhases[i]) * dt * 0.55;
+          this.petalPositions[i * 3 + 1] -= dt * 0.65;
+          this.petalPositions[i * 3 + 2] += Math.cos(elapsed * 0.9 + this.petalPhases[i]) * dt * 0.45;
+          if (this.petalPositions[i * 3 + 1] < 0.3) {
+            this.petalPositions[i * 3] = origin.x + Math.sin(i * 1.7) * 2.2;
+            this.petalPositions[i * 3 + 1] = origin.y + 2.6;
+            this.petalPositions[i * 3 + 2] = origin.z + Math.cos(i * 1.7) * 2.2;
+          }
+        }
+        (this.petalPoints.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+      }
+    }
+
+    // 11. Milestone Celebration Fireworks / Sky Lantern Bursts
+    for (let bIdx = this.celebrationBursts.length - 1; bIdx >= 0; bIdx--) {
+      const burst = this.celebrationBursts[bIdx];
+      burst.age += dt;
+      if (burst.age >= burst.lifetime) {
+        this.root.remove(burst.points);
+        burst.points.geometry.dispose();
+        (burst.points.material as THREE.Material).dispose();
+        this.celebrationBursts.splice(bIdx, 1);
+        continue;
+      }
+      const pos = burst.points.geometry.attributes.position as THREE.BufferAttribute;
+      const arr = pos.array as Float32Array;
+      for (let i = 0; i < arr.length / 3; i++) {
+        arr[i * 3] += burst.velocities[i * 3] * dt;
+        arr[i * 3 + 1] += burst.velocities[i * 3 + 1] * dt;
+        arr[i * 3 + 2] += burst.velocities[i * 3 + 2] * dt;
+        burst.velocities[i * 3 + 1] -= 3.6 * dt;
+      }
+      pos.needsUpdate = true;
+      (burst.points.material as THREE.PointsMaterial).opacity = Math.max(0, 1 - burst.age / burst.lifetime);
+    }
+
+    // 12. Reactive Weather: Rain Streaks
+    this.rainPoints.visible = isRaining;
+    if (isRaining) {
       const pos = this.rainPositions;
       const b = this.rainBounds;
       for (let i = 0; i < this.rainCount; i++) {
@@ -575,7 +936,7 @@ export class CityLifeSystem {
       (this.rainPoints.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     }
 
-    // 8. Golden Mist / Night Fireflies
+    // 13. Golden Mist / Night Fireflies
     const moteAlpha = Math.max(weather === 'mist' ? 0.55 : 0, nightFactor * 0.72);
     const moteMat = this.motesPoints.material as THREE.PointsMaterial;
     moteMat.opacity = moteAlpha;

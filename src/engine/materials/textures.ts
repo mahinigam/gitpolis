@@ -52,7 +52,7 @@ export function getFacadeTextures(styleId: StyleId, overgrown = false): FacadeTe
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, size, size);
 
-  // Subtle architectural surface texture (masonry / corten ribs / timber / limestone)
+  // Subtle architectural surface texture
   for (let i = 0; i < 600; i++) {
     const x = rng.range(0, size);
     const y = rng.range(0, size);
@@ -63,25 +63,72 @@ export function getFacadeTextures(styleId: StyleId, overgrown = false): FacadeTe
   }
 
   // Style-specific cladding pattern
-  if (styleId === 'rust_foundry') {
-    // Vertical ribbed corten steel panels & rivet horizontal bands
-    ctx.fillStyle = 'rgba(42, 22, 14, 0.14)';
+  if (styleId === 'rust_foundry' || styleId === 'zig_atelier') {
+    ctx.fillStyle = styleId === 'zig_atelier' ? 'rgba(30, 41, 59, 0.16)' : 'rgba(42, 22, 14, 0.14)';
     for (let x = 0; x < size; x += 16) {
       ctx.fillRect(x, 0, 3, size);
     }
-    ctx.fillStyle = 'rgba(255, 160, 100, 0.08)';
+    ctx.fillStyle = styleId === 'zig_atelier' ? 'rgba(234, 179, 8, 0.12)' : 'rgba(255, 160, 100, 0.08)';
     for (let x = 3; x < size; x += 16) {
       ctx.fillRect(x, 0, 2, size);
     }
-  } else if (styleId === 'typescript_glass' || styleId === 'go_nordic' || styleId === 'swift_pavilion') {
-    // Sleek curtain-wall floor spandrels
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  } else if (
+    styleId === 'typescript_glass' ||
+    styleId === 'go_nordic' ||
+    styleId === 'swift_pavilion' ||
+    styleId === 'flutter_wing' ||
+    styleId === 'kotlin_prism'
+  ) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
     for (let y = 0; y < size; y += 64) {
       ctx.fillRect(0, y, size, 6);
     }
-  } else if (styleId === 'java_artdeco' || styleId === 'cpp_monolith') {
-    // Fluted vertical stone pilasters
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+  } else if (styleId === 'csharp_crystal') {
+    // Diagonal structural steel diagrid lines
+    ctx.strokeStyle = 'rgba(79, 70, 229, 0.24)';
+    ctx.lineWidth = 4;
+    for (let i = -size; i < size * 2; i += 64) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + size, size);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(i + size, 0);
+      ctx.lineTo(i, size);
+      ctx.stroke();
+    }
+  } else if (styleId === 'elixir_honeycomb') {
+    // Subtle amethyst horizontal conduit channels
+    ctx.fillStyle = 'rgba(147, 51, 234, 0.14)';
+    for (let y = 0; y < size; y += 64) {
+      ctx.fillRect(0, y + 26, size, 5);
+    }
+  } else if (styleId === 'silicon_fab') {
+    // Cleanroom wafer grid + emerald parallel bus bars
+    ctx.strokeStyle = 'rgba(22, 163, 74, 0.18)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < size; i += 32) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i, size);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i);
+      ctx.lineTo(size, i);
+      ctx.stroke();
+    }
+  } else if (styleId === 'web3_citadel') {
+    // Brushed gold cryptographic panel seams on dark obsidian
+    ctx.fillStyle = 'rgba(212, 175, 55, 0.24)';
+    for (let x = 0; x < size; x += 64) {
+      ctx.fillRect(x, 0, 2, size);
+    }
+    for (let y = 0; y < size; y += 64) {
+      ctx.fillRect(0, y, size, 2);
+    }
+  } else if (styleId === 'java_artdeco' || styleId === 'cpp_monolith' || styleId === 'functional_observatory') {
+    ctx.fillStyle =
+      styleId === 'functional_observatory' ? 'rgba(212, 175, 55, 0.2)' : 'rgba(255, 255, 255, 0.12)';
     for (let x = 0; x < size; x += 64) {
       ctx.fillRect(x + 2, 0, 10, size);
     }
@@ -89,21 +136,28 @@ export function getFacadeTextures(styleId: StyleId, overgrown = false): FacadeTe
     for (let x = 0; x < size; x += 64) {
       ctx.fillRect(x + 12, 0, 3, size);
     }
-  } else if (styleId === 'ruby_oldtown' || styleId === 'web_canal') {
-    // Subtle plaster / brick courses
-    ctx.fillStyle = 'rgba(70, 40, 30, 0.06)';
+  } else if (styleId === 'ruby_oldtown' || styleId === 'web_canal' || styleId === 'php_arcade') {
+    ctx.fillStyle = 'rgba(70, 40, 30, 0.065)';
     for (let y = 0; y < size; y += 16) {
       ctx.fillRect(0, y, size, 1.5);
+    }
+  } else if (styleId === 'data_vault') {
+    ctx.fillStyle = 'rgba(14, 165, 233, 0.14)';
+    for (let y = 0; y < size; y += 64) {
+      ctx.fillRect(0, y + 54, size, 4);
     }
   }
 
   // Draw Architectural Window Grid
   const cols =
-    styleId === 'typescript_glass' || styleId === 'swift_pavilion'
+    styleId === 'typescript_glass' ||
+    styleId === 'swift_pavilion' ||
+    styleId === 'csharp_crystal' ||
+    styleId === 'flutter_wing'
       ? 6
-      : styleId === 'rust_foundry'
+      : styleId === 'rust_foundry' || styleId === 'web3_citadel'
         ? 4
-        : styleId === 'go_nordic'
+        : styleId === 'go_nordic' || styleId === 'silicon_fab'
           ? 5
           : 4;
   const rows = 8;
@@ -115,7 +169,6 @@ export function getFacadeTextures(styleId: StyleId, overgrown = false): FacadeTe
   const frameColor = adjustHex(style.secondaryWall, -0.15);
 
   for (let r = 0; r < rows; r++) {
-    // Horizontal floor slab / cornice band
     ctx.fillStyle = 'rgba(25, 32, 42, 0.14)';
     ctx.fillRect(0, r * cellH, size, 4);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
@@ -123,26 +176,33 @@ export function getFacadeTextures(styleId: StyleId, overgrown = false): FacadeTe
 
     for (let c = 0; c < cols; c++) {
       const padX =
-        styleId === 'typescript_glass' || styleId === 'swift_pavilion'
+        styleId === 'typescript_glass' ||
+        styleId === 'swift_pavilion' ||
+        styleId === 'csharp_crystal' ||
+        styleId === 'flutter_wing'
           ? cellW * 0.1
-          : styleId === 'rust_foundry'
+          : styleId === 'rust_foundry' || styleId === 'silicon_fab'
             ? cellW * 0.16
             : cellW * 0.22;
-      const padY = styleId === 'typescript_glass' ? cellH * 0.14 : cellH * 0.2;
+      const padY =
+        styleId === 'typescript_glass' || styleId === 'csharp_crystal'
+          ? cellH * 0.14
+          : cellH * 0.2;
 
       const wx = c * cellW + padX;
       const wy = r * cellH + padY;
       const ww = cellW - padX * 2;
       const wh = cellH - padY * 2;
 
-      // Window frame shadow
       ctx.fillStyle = frameColor;
       ctx.fillRect(wx - 2.5, wy - 2.5, ww + 5, wh + 5);
 
-      // Arched top for Python Botanical / Old Town
-      const isArched = styleId === 'python_botanical' || styleId === 'ruby_oldtown';
+      const isArched =
+        styleId === 'python_botanical' ||
+        styleId === 'ruby_oldtown' ||
+        styleId === 'php_arcade' ||
+        styleId === 'functional_observatory';
 
-      // Glass gradient
       const grad = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
       grad.addColorStop(0, winHighlight);
       grad.addColorStop(0.55, winBase);
@@ -161,7 +221,7 @@ export function getFacadeTextures(styleId: StyleId, overgrown = false): FacadeTe
         ctx.fillRect(wx, wy, ww, wh);
       }
 
-      // Subtle diagonal glass sky reflection
+      // Diagonal glass reflection
       ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
       ctx.beginPath();
       ctx.moveTo(wx + 2, wy + 2);
@@ -173,7 +233,7 @@ export function getFacadeTextures(styleId: StyleId, overgrown = false): FacadeTe
       // Mullion crossbar
       ctx.fillStyle = 'rgba(240, 244, 248, 0.28)';
       ctx.fillRect(wx + ww * 0.5 - 1, wy, 2, wh);
-      if (styleId === 'rust_foundry' || styleId === 'python_botanical') {
+      if (styleId === 'rust_foundry' || styleId === 'python_botanical' || styleId === 'php_arcade') {
         ctx.fillRect(wx, wy + wh * 0.5 - 1, ww, 2);
       }
 
@@ -181,18 +241,31 @@ export function getFacadeTextures(styleId: StyleId, overgrown = false): FacadeTe
       ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
       ctx.fillRect(wx - 3, wy + wh + 1, ww + 6, 3);
 
-      // Emissive interior lighting (natural organic occupancy — ~58% lit, dimmer if overgrown)
-      const litChance = overgrown ? 0.3 : 0.62;
+      // Emissive interior lighting
+      const litChance = overgrown ? 0.3 : 0.64;
       if (rng.chance(litChance)) {
         const warmth = rng.next();
         let lightColor = style.emissiveColor;
-        if (warmth < 0.25) lightColor = '#ffd58a';
-        else if (warmth < 0.5) lightColor = '#ffe9bd';
-        else if (warmth < 0.72) lightColor = '#ffbe73';
-        else if (styleId === 'go_nordic' || styleId === 'devops_port') lightColor = '#b9f3ff';
-        else lightColor = '#fff2d6';
+        if (
+          styleId === 'silicon_fab' ||
+          styleId === 'elixir_honeycomb' ||
+          styleId === 'game_arcade' ||
+          styleId === 'data_vault' ||
+          styleId === 'csharp_crystal'
+        ) {
+          lightColor = warmth < 0.6 ? style.emissiveColor : '#fff4d6';
+        } else if (warmth < 0.25) {
+          lightColor = '#ffd58a';
+        } else if (warmth < 0.5) {
+          lightColor = '#ffe9bd';
+        } else if (warmth < 0.72) {
+          lightColor = '#ffbe73';
+        } else if (styleId === 'go_nordic' || styleId === 'devops_port') {
+          lightColor = '#b9f3ff';
+        } else {
+          lightColor = '#fff2d6';
+        }
 
-        ectx.fillStyle = lightColor;
         const eGrad = ectx.createLinearGradient(wx, wy, wx, wy + wh);
         eGrad.addColorStop(0, lightColor);
         eGrad.addColorStop(1, adjustHex(lightColor, -0.18));
@@ -202,7 +275,7 @@ export function getFacadeTextures(styleId: StyleId, overgrown = false): FacadeTe
     }
   }
 
-  // Organic creeping ivy / moss patches along lower walls for dormant/heritage buildings!
+  // Organic creeping ivy / moss patches along lower walls for dormant/heritage buildings
   if (overgrown) {
     for (let i = 0; i < 48; i++) {
       const mx = rng.range(0, size);
@@ -240,27 +313,22 @@ export function getRoadTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
   const rng = new SeededRNG(4211);
 
-  // Warm charcoal architectural asphalt
   ctx.fillStyle = '#474f59';
   ctx.fillRect(0, 0, 256, 256);
 
-  // Subtle asphalt grain
   for (let i = 0; i < 1200; i++) {
     ctx.fillStyle = rng.chance(0.5) ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.05)';
     ctx.fillRect(rng.range(0, 256), rng.range(0, 256), 2, 2);
   }
 
-  // Sidewalk curb lines
   ctx.fillStyle = '#9aa3ad';
   ctx.fillRect(0, 0, 14, 256);
   ctx.fillRect(242, 0, 14, 256);
 
-  // Subtle white edge lane stripes
   ctx.fillStyle = 'rgba(241, 245, 249, 0.35)';
   ctx.fillRect(20, 0, 3, 256);
   ctx.fillRect(233, 0, 3, 256);
 
-  // Warm cream dashed centerline
   ctx.fillStyle = 'rgba(248, 242, 224, 0.72)';
   for (let y = 12; y < 256; y += 44) {
     ctx.fillRect(125, y, 6, 22);
@@ -285,7 +353,6 @@ export function getPlazaTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#e7dfd0';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Concentric travertine stone rings
   const cx = 256;
   const cy = 256;
   const radii = [240, 210, 175, 138, 100, 62];
@@ -297,7 +364,6 @@ export function getPlazaTexture(): THREE.CanvasTexture {
     ctx.stroke();
   });
 
-  // Radial paving lines
   ctx.strokeStyle = 'rgba(120, 110, 95, 0.22)';
   ctx.lineWidth = 1.5;
   for (let i = 0; i < 24; i++) {
@@ -321,43 +387,42 @@ export function getPlazaTexture(): THREE.CanvasTexture {
 export function createDistrictSignTexture(
   repoName: string,
   language: string,
-  accentHex: string
+  accentHex: string,
+  frameworkShortLabel?: string
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
 
-  // Rounded dark architectural bronze plaque
   ctx.fillStyle = '#1b2430';
   ctx.beginPath();
   ctx.roundRect(8, 10, 496, 108, 22);
   ctx.fill();
 
-  // Accent stripe on left
   ctx.fillStyle = accentHex;
   ctx.beginPath();
   ctx.roundRect(8, 10, 22, 108, [22, 0, 0, 22]);
   ctx.fill();
 
-  // Border highlight
   ctx.strokeStyle = 'rgba(255,255,255,0.22)';
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.roundRect(10, 12, 492, 104, 20);
   ctx.stroke();
 
-  // Repo name
   const displayName = repoName.length > 18 ? `${repoName.slice(0, 17)}…` : repoName;
   ctx.fillStyle = '#f8fafc';
   ctx.font = '700 40px "Space Grotesk", "Plus Jakarta Sans", sans-serif';
   ctx.textBaseline = 'middle';
-  ctx.fillText(displayName, 46, 52);
+  ctx.fillText(displayName, 46, 50);
 
-  // Language sub-label
+  const sub = frameworkShortLabel
+    ? `${language.toUpperCase()}  ·  ${frameworkShortLabel.toUpperCase()}`
+    : language.toUpperCase();
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '500 22px "JetBrains Mono", monospace';
-  ctx.fillText(language.toUpperCase(), 46, 94);
+  ctx.fillText(sub, 46, 92);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

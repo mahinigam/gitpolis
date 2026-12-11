@@ -102,7 +102,7 @@ export const DistrictDirectoryModal: React.FC<DistrictDirectoryModalProps> = ({
   const subtle = isNightUI ? 'text-slate-200' : 'text-slate-800 font-medium';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4 animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
       <div
         className={`${panelClass} relative flex h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-white/20 shadow-2xl`}
       >

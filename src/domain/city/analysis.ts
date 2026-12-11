@@ -393,15 +393,20 @@ export function withDecisionCritique(
   blueprint: CityBlueprint,
   plan: MunicipalDecisionPlan
 ): CityBlueprint {
-  const critiques = new Map(
-    plan.districts.map((district) => [normalizeRepoName(district.repoName), district.civicCritique])
+  const aiDistricts = new Map(
+    plan.districts.map((district) => [normalizeRepoName(district.repoName), district])
   );
 
   const districts = blueprint.districts.map((district) => {
-    const critique = critiques.get(normalizeRepoName(district.id));
-    if (!critique) return district;
+    const aiMatch = aiDistricts.get(normalizeRepoName(district.id));
+    if (!aiMatch) return district;
+    const critique = aiMatch.civicCritique;
     return {
       ...district,
+      assignedZone: aiMatch.assignedZone,
+      aiRole: critique.municipalRole,
+      aiRationale: critique.urbanPlanningRationale,
+      aiFeatures: critique.architecturalFeatures,
       prosperity: {
         ...district.prosperity,
         prosperityScore: critique.prosperityScore,
@@ -432,6 +437,7 @@ export function withDecisionCritique(
     vitalityScore: plan.citySummary.vitalityAssessment,
     recommendedTimeOfDay: tod,
     recommendedWeather: weather,
+    circadian: blueprint.climate.circadian,
   };
 
   return {

@@ -1,6 +1,7 @@
 /**
- * Procedural 3D Decorators for Google Gemini Decision Engine
- * Creates bespoke Landmark Monuments and Glowing Inter-District Transit Arteries
+ * Procedural 3D Decorators for AI Municipal Decision Engine
+ * Creates bespoke Landmark Monuments (safely placed clear of buildings/canal)
+ * and Glowing Inter-District Transit Arteries with animated shuttle curves.
  */
 
 import * as THREE from 'three';
@@ -9,30 +10,70 @@ import type { HistoricalChronicle, InterDistrictConnection, TransitType } from '
 import { findDistrictByRepoName } from '../../domain/city/analysis';
 
 const TRANSIT_COLORS: Record<TransitType, string> = {
-  hyperloop_arterial: '#38bdf8', // radiant cyan electric beam
-  waterfront_ferry: '#2dd4bf',   // luminous turquoise water channel
-  elevated_rail: '#f59e0b',      // warm amber celestial viaduct
-  pedestrian_boulevard: '#10b981', // emerald botanical corridor
+  hyperloop_arterial: '#38bdf8',
+  waterfront_ferry: '#2dd4bf',
+  elevated_rail: '#f59e0b',
+  pedestrian_boulevard: '#10b981',
 };
 
-/**
- * Procedurally generates a bespoke 3D Landmark Monument
- */
+export interface BuiltTransitCorridor {
+  group: THREE.Group;
+  curve: THREE.QuadraticBezierCurve3;
+  color: string;
+  bandwidthWeight: number;
+  midpoint: THREE.Vector3;
+}
+
+function findSafeMonumentPosition(
+  index: number,
+  total: number,
+  islandRadius: number,
+  canalZ: number,
+  districts: DistrictBlueprint[]
+): { x: number; z: number } {
+  const baseAngle = (index / Math.max(1, total)) * Math.PI * 2 + 0.55;
+  const candidateRadii = [
+    Math.max(24, islandRadius * 0.78),
+    Math.max(20, islandRadius * 0.86),
+    Math.max(16, islandRadius * 0.66),
+  ];
+
+  for (const r of candidateRadii) {
+    for (let step = 0; step < 12; step++) {
+      const a = baseAngle + step * 0.22;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      if (Math.abs(z - canalZ) < 6.8) continue;
+
+      const collidesDistrict = districts.some(
+        (d) => Math.abs(x - d.x) < d.width * 0.62 + 3.2 && Math.abs(z - d.z) < d.depth * 0.62 + 3.2
+      );
+      if (!collidesDistrict) return { x, z };
+    }
+  }
+
+  // Fallback safe north coastal overlook
+  const fallbackA = -Math.PI / 2 + (index - (total - 1) / 2) * 0.45;
+  const fallbackR = Math.max(26, islandRadius * 0.82);
+  return {
+    x: Math.cos(fallbackA) * fallbackR,
+    z: Math.sin(fallbackA) * fallbackR,
+  };
+}
+
 export function createHistoricalMonument(
   chronicle: HistoricalChronicle,
   index: number,
   total: number,
-  islandRadius: number
+  islandRadius: number,
+  canalZ = 13,
+  districts: DistrictBlueprint[] = []
 ): THREE.Group {
   const g = new THREE.Group();
   g.name = `monument-${chronicle.monument.name}`;
 
-  const angle = (index / Math.max(1, total)) * Math.PI * 2 + Math.PI / 4;
-  const radius = Math.min(22, Math.max(12, islandRadius * 0.28));
-  const posX = Math.cos(angle) * radius;
-  const posZ = Math.sin(angle) * radius;
-
-  g.position.set(posX, 0.4, posZ);
+  const { x: posX, z: posZ } = findSafeMonumentPosition(index, total, islandRadius, canalZ, districts);
+  g.position.set(posX, 0.25, posZ);
 
   const graniteMat = new THREE.MeshStandardMaterial({
     color: '#262d38',
@@ -56,15 +97,13 @@ export function createHistoricalMonument(
     emissiveIntensity: 0.85,
   });
 
-  // Base plinth
-  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.6, 0.6, 8), graniteMat);
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.7, 0.6, 8), graniteMat);
   plinth.position.y = 0.3;
   plinth.castShadow = true;
   plinth.receiveShadow = true;
   g.add(plinth);
 
-  // Plinth ring
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.12, 8, 24), goldMat);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.45, 0.12, 8, 24), goldMat);
   ring.rotation.x = Math.PI / 2;
   ring.position.y = 0.6;
   g.add(ring);
@@ -83,41 +122,34 @@ export function createHistoricalMonument(
     cap.rotation.y = Math.PI / 4;
     g.add(cap);
 
-    // Glowing vertical core fissure
     const core = new THREE.Mesh(new THREE.BoxGeometry(0.08, 6.2, 0.08), neonGlowMat);
     core.position.y = 4.5;
     g.add(core);
   } else if (type === 'triumphal_arch') {
-    // Left column
     const colLeft = new THREE.Mesh(new THREE.BoxGeometry(0.65, 5.2, 0.65), graniteMat);
     colLeft.position.set(-1.1, 3.2, 0);
     colLeft.castShadow = true;
     g.add(colLeft);
 
-    // Right column
     const colRight = new THREE.Mesh(new THREE.BoxGeometry(0.65, 5.2, 0.65), graniteMat);
     colRight.position.set(1.1, 3.2, 0);
     colRight.castShadow = true;
     g.add(colRight);
 
-    // Lintel header
     const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.9, 0.95), graniteMat);
     lintel.position.set(0, 6.25, 0);
     lintel.castShadow = true;
     g.add(lintel);
 
-    // Gold imperial crest
     const crest = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55), goldMat);
     crest.position.set(0, 7.2, 0);
     g.add(crest);
   } else if (type === 'beacon_spire') {
-    // Spire needle
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.5, 9.5, 6), graniteMat);
     mast.position.y = 5.35;
     mast.castShadow = true;
     g.add(mast);
 
-    // Three staggered horizontal halo discs
     for (let r = 0; r < 3; r++) {
       const halo = new THREE.Mesh(new THREE.TorusGeometry(0.8 - r * 0.2, 0.06, 6, 18), goldMat);
       halo.rotation.x = Math.PI / 2;
@@ -125,12 +157,10 @@ export function createHistoricalMonument(
       g.add(halo);
     }
 
-    // Glowing pulsating beacon orb
     const orb = new THREE.Mesh(new THREE.SphereGeometry(0.48, 12, 12), neonGlowMat);
     orb.position.y = 10.3;
     g.add(orb);
   } else {
-    // atrium_dome
     const dome = new THREE.Mesh(
       new THREE.SphereGeometry(1.7, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
       neonGlowMat
@@ -146,25 +176,28 @@ export function createHistoricalMonument(
     g.add(cage);
   }
 
-  // Attach metadata for raycasting & inspector drawer
-  g.userData = {
+  const meta = {
     type: 'monument',
+    monumentIndex: index,
     title: chronicle.monument.name,
     era: chronicle.timeRange,
     lore: chronicle.narrative,
     epoch: chronicle.epochName,
+    monumentType: chronicle.monument.monumentType,
   };
+  g.userData = meta;
+  g.traverse((obj) => {
+    obj.userData = { ...obj.userData, ...meta };
+  });
 
   return g;
 }
 
-/**
- * Procedurally creates glowing 3D transit arteries connecting semantically related repositories
- */
 export function createAITransitCorridor(
   connection: InterDistrictConnection,
-  districts: DistrictBlueprint[]
-): THREE.Group | null {
+  districts: DistrictBlueprint[],
+  corridorIndex = 0
+): BuiltTransitCorridor | null {
   const source = findDistrictByRepoName(districts, connection.sourceRepo);
   const target = findDistrictByRepoName(districts, connection.targetRepo);
 
@@ -178,13 +211,11 @@ export function createAITransitCorridor(
   const dist = start.distanceTo(end);
 
   const mid = start.clone().add(end).multiplyScalar(0.5);
-  // Elegant parabolic altitude based on distance
-  mid.y = 3.5 + Math.min(14, dist * 0.12);
+  mid.y = 3.8 + Math.min(14, dist * 0.13);
 
   const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
   const color = TRANSIT_COLORS[connection.connectionType] || '#38bdf8';
 
-  // 1. Sleek 3D glowing tube
   const tubeGeo = new THREE.TubeGeometry(curve, 32, 0.08 + connection.bandwidthWeight * 0.025, 6, false);
   const tubeMat = new THREE.MeshStandardMaterial({
     color,
@@ -193,13 +224,12 @@ export function createAITransitCorridor(
     roughness: 0.25,
     metalness: 0.8,
     transparent: true,
-    opacity: 0.75,
+    opacity: 0.78,
   });
 
   const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
   g.add(tubeMesh);
 
-  // 2. Dual pylon pedestals at start and end
   const pylonMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.5 });
   const pylon1 = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.35, 1.2, 6), pylonMat);
   pylon1.position.set(start.x, 0.6, start.z);
@@ -209,13 +239,25 @@ export function createAITransitCorridor(
   pylon2.position.set(end.x, 0.6, end.z);
   g.add(pylon2);
 
-  g.userData = {
+  const meta = {
     type: 'transit_corridor',
+    corridorIndex,
     source: source.id,
     target: target.id,
     connectionType: connection.connectionType,
     reason: connection.synergyReason,
+    bandwidthWeight: connection.bandwidthWeight,
   };
+  g.userData = meta;
+  g.traverse((obj) => {
+    obj.userData = { ...obj.userData, ...meta };
+  });
 
-  return g;
+  return {
+    group: g,
+    curve,
+    color,
+    bandwidthWeight: connection.bandwidthWeight,
+    midpoint: mid,
+  };
 }

@@ -8,13 +8,39 @@ export interface BuiltDistrictGroup {
   district: DistrictBlueprint;
   group: THREE.Group;
   plinth: THREE.Mesh;
+  plinthMat: THREE.MeshStandardMaterial;
+  curbMat: THREE.MeshStandardMaterial;
+  basePlinthColor: THREE.Color;
+  baseCurbColor: THREE.Color;
   highlightFrame: THREE.Mesh;
-  trees: { mesh: THREE.Object3D; foundedAt: number; targetScale: number }[];
+  trees: { mesh: THREE.Object3D; foundedAt: number; targetScale: number; variant: TreeProp['variant']; phase: number }[];
+}
+
+export interface TransitCurveSpec {
+  curve: THREE.QuadraticBezierCurve3;
+  color: string;
+  speed: number;
+}
+
+export interface WaterUniforms {
+  [uniform: string]: THREE.IUniform<unknown>;
+  uTime: { value: number };
+  uShallowColor: { value: THREE.Color };
+  uDeepColor: { value: THREE.Color };
+  uFoamColor: { value: THREE.Color };
+  uSunDir: { value: THREE.Vector3 };
+  uSunColor: { value: THREE.Color };
+  uIslandRadius: { value: number };
+  uCanalZ: { value: number };
+  uCompareOffsetX: { value: number };
+  uCompareRadius: { value: number };
+  uRainFactor: { value: number };
 }
 
 export interface BuiltEnvironment {
   root: THREE.Group;
   waterMesh: THREE.Mesh;
+  waterUniforms: WaterUniforms;
   skyMesh: THREE.Mesh;
   skyUniforms: {
     uZenithColor: { value: THREE.Color };
@@ -29,8 +55,12 @@ export interface BuiltEnvironment {
   plazaRings: THREE.Mesh[];
   fountainDrops: THREE.Mesh[];
   districtGroups: Map<string, BuiltDistrictGroup>;
+  perimeterTrees: { mesh: THREE.Object3D; phase: number }[];
+  cherryOrigins: THREE.Vector3[];
   lampGlobeMaterials: THREE.MeshStandardMaterial[];
+  roadMaterials: THREE.MeshStandardMaterial[];
   transitGroup: THREE.Group;
+  transitCurves: TransitCurveSpec[];
 }
 
 function createIslandHalfShape(
@@ -44,21 +74,20 @@ function createIslandHalfShape(
   const aCut = Math.asin(safeCut / radius);
   const samples = 52;
 
-  const startAngle = side === 'north' ? aCut : aCut;
+  const startAngle = aCut;
   const endAngle = side === 'north' ? -(Math.PI + aCut) : Math.PI - aCut;
 
   const pts: { x: number; y: number }[] = [];
   for (let i = 0; i <= samples; i++) {
     const t = i / samples;
     const a = startAngle + (endAngle - startAngle) * t;
-    // Fade organic coastal curvature smoothly to 0 at both canal mouth corners
     const edgeFade = Math.sin(t * Math.PI);
     const wobble =
       1 + edgeFade * (0.045 * Math.sin(a * 3 + seed) + 0.025 * Math.cos(a * 5 - seed * 0.5));
     const r = radius * wobble;
     const x = Math.cos(a) * r;
     const z = i === 0 || i === samples ? safeCut : Math.sin(a) * r;
-    pts.push({ x, y: -z }); // Shape Y maps to -Z after rotateX(-PI/2)
+    pts.push({ x, y: -z });
   }
 
   shape.moveTo(pts[0].x, pts[0].y);
@@ -133,7 +162,6 @@ export function createStylizedTree(variant: TreeProp['variant'], seed: number): 
     canopy.castShadow = true;
     g.add(canopy);
 
-    // Drooping vine clusters
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + rng.range(0, 0.6);
       const drape = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.08, 0.75, 5), foliageMat);
@@ -143,7 +171,6 @@ export function createStylizedTree(variant: TreeProp['variant'], seed: number): 
     return g;
   }
 
-  // Oak or Cherry Blossom
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 0.85, 6), trunkMat);
   trunk.position.y = 0.42;
   trunk.castShadow = true;
@@ -236,12 +263,10 @@ function createSkyDome(): {
         float h = clamp(dir.y, 0.0, 1.0);
         vec3 col = mix(uHorizonColor, uZenithColor, pow(h, 0.58));
 
-        // Soft atmospheric sun glow halo
         float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
         float sunGlow = pow(sunDot, 12.0) * 0.45 + pow(sunDot, 160.0) * 0.9;
         col += uSunColor * sunGlow * smoothstep(-0.15, 0.25, uSunDir.y);
 
-        // Subtle procedural twinkling night stars
         if (uStarAlpha > 0.01 && dir.y > 0.08) {
           vec3 grid = floor(dir * 165.0);
           float rnd = hash(grid);
@@ -252,20 +277,160 @@ function createSkyDome(): {
         }
 
         gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });
 
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(320, 32, 20), mat);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(360, 32, 20), mat);
   return { mesh, uniforms };
 }
 
-export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment {
+function createAnimatedWater(blueprint: CityBlueprint): {
+  mesh: THREE.Mesh;
+  uniforms: WaterUniforms;
+} {
+  const uniforms: WaterUniforms = {
+    uTime: { value: 0 },
+    uShallowColor: { value: new THREE.Color(blueprint.biome.waterDayShallow) },
+    uDeepColor: { value: new THREE.Color(blueprint.biome.waterDayDeep) },
+    uFoamColor: { value: new THREE.Color(blueprint.biome.foamColor) },
+    uSunDir: { value: new THREE.Vector3(0.5, 0.65, 0.4).normalize() },
+    uSunColor: { value: new THREE.Color('#fff5dc') },
+    uIslandRadius: { value: blueprint.islandRadius },
+    uCanalZ: { value: blueprint.canalZ },
+    uCompareOffsetX: { value: 0 },
+    uCompareRadius: { value: 0 },
+    uRainFactor: { value: 0 },
+  };
+
+  const geo = new THREE.PlaneGeometry(760, 760, 72, 72);
+  geo.rotateX(-Math.PI / 2);
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: `
+      uniform float uTime;
+      uniform float uRainFactor;
+      varying vec3 vWorldPos;
+      varying float vWave;
+
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        float amp = 0.09 + uRainFactor * 0.05;
+        float w1 = sin(wp.x * 0.12 + uTime * 1.15) * cos(wp.z * 0.1 - uTime * 0.85);
+        float w2 = sin(wp.x * 0.27 - wp.z * 0.21 + uTime * 1.75) * 0.45;
+        float h = (w1 + w2) * amp;
+        wp.y += h;
+        vWave = h;
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uShallowColor;
+      uniform vec3 uDeepColor;
+      uniform vec3 uFoamColor;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunColor;
+      uniform float uIslandRadius;
+      uniform float uCanalZ;
+      uniform float uCompareOffsetX;
+      uniform float uCompareRadius;
+      uniform float uRainFactor;
+
+      varying vec3 vWorldPos;
+      varying float vWave;
+
+      void main() {
+        vec2 p = vWorldPos.xz;
+        float d1 = length(p);
+        float coastal1 = clamp((d1 - uIslandRadius * 0.96) / 32.0, 0.0, 1.0);
+        float depthMix = coastal1;
+
+        if (uCompareRadius > 1.0) {
+          float d2 = length(p - vec2(uCompareOffsetX, 0.0));
+          float coastal2 = clamp((d2 - uCompareRadius * 0.96) / 32.0, 0.0, 1.0);
+          depthMix = min(depthMix, coastal2);
+        }
+
+        // Shallow turquoise inside the canal
+        float inCanal = 1.0 - smoothstep(2.6, 5.2, abs(p.y - uCanalZ));
+        if (d1 < uIslandRadius * 1.04) {
+          depthMix *= (1.0 - inCanal * 0.82);
+        }
+
+        vec3 baseCol = mix(uShallowColor, uDeepColor, smoothstep(0.0, 1.0, depthMix));
+
+        // Animated micro-normal for crisp specular sun glints & fresnel
+        float nx = cos(p.x * 0.24 + uTime * 1.4) * 0.09 + sin(p.y * 0.35 - uTime * 1.9) * 0.06;
+        float nz = sin(p.y * 0.22 + uTime * 1.2) * 0.09 + cos(p.x * 0.31 + uTime * 1.6) * 0.06;
+        vec3 N = normalize(vec3(nx, 1.0, nz));
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 L = normalize(uSunDir);
+        vec3 H = normalize(L + V);
+
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.4);
+        float spec = pow(max(dot(N, H), 0.0), 72.0) * smoothstep(-0.08, 0.3, L.y);
+
+        // Shoreline lapping foam ring around primary (and optional comparison) island
+        float ring1 = abs(d1 - (uIslandRadius * 1.015 + sin(atan(p.y, p.x) * 3.0 + uTime * 0.4) * 1.4));
+        float foamWave = 0.5 + 0.5 * sin(d1 * 1.4 - uTime * 2.2);
+        float foam1 = (1.0 - smoothstep(0.0, 2.8, ring1)) * (0.45 + 0.55 * foamWave);
+
+        float foam2 = 0.0;
+        if (uCompareRadius > 1.0) {
+          float d2 = length(p - vec2(uCompareOffsetX, 0.0));
+          float ring2 = abs(d2 - (uCompareRadius * 1.015));
+          foam2 = (1.0 - smoothstep(0.0, 2.8, ring2)) * (0.45 + 0.55 * foamWave);
+        }
+
+        // Canal edge subtle shimmer
+        float canalFoam = (1.0 - smoothstep(0.0, 0.55, abs(abs(p.y - uCanalZ) - 3.45))) *
+          step(d1, uIslandRadius * 0.99) * 0.38;
+
+        // Smooth organic rain ripples (no grid aliasing)
+        float r1 = sin(p.x * 0.43 + p.y * 0.31 + uTime * 3.8);
+        float r2 = sin(-p.x * 0.29 + p.y * 0.51 - uTime * 4.3);
+        float rainRipple = uRainFactor * smoothstep(0.65, 1.0, (r1 * r2 + 1.0) * 0.5) * 0.14;
+
+        float totalFoam = clamp(max(max(foam1, foam2), canalFoam) + rainRipple, 0.0, 0.85);
+
+        vec3 col = baseCol + vec3(vWave * 0.16);
+        col = mix(col, mix(uShallowColor, uFoamColor, 0.48), fresnel * 0.36);
+        col = mix(col, uFoamColor, totalFoam * 0.58);
+        col += uSunColor * spec * (0.58 - uRainFactor * 0.32);
+
+        // Subtle horizon fade into fog
+        float distFade = smoothstep(140.0, 360.0, length(p));
+        col = mix(col, mix(uDeepColor, uShallowColor, 0.35), distFade * 0.55);
+
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.y = -0.82;
+  return { mesh, uniforms };
+}
+
+export function buildCityEnvironment(
+  blueprint: CityBlueprint,
+  options: { includeBackdrop?: boolean } = {}
+): BuiltEnvironment {
+  const includeBackdrop = options.includeBackdrop ?? true;
   const root = new THREE.Group();
   root.name = 'city-environment';
   const rng = new SeededRNG(blueprint.seed + 99);
+  const biome = blueprint.biome;
 
   const lampGlobeMaterials: THREE.MeshStandardMaterial[] = [];
+  const roadMaterials: THREE.MeshStandardMaterial[] = [];
   const sharedLampGlobeMat = new THREE.MeshStandardMaterial({
     color: '#fff6d6',
     emissive: '#ffcf6e',
@@ -276,28 +441,29 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
 
   // 1. Sky Dome
   const sky = createSkyDome();
-  root.add(sky.mesh);
+  if (includeBackdrop) {
+    root.add(sky.mesh);
+  }
 
-  // 2. Sculpted Dual-Bank Island Terrain (North Island & South Waterfront separated by Canal!)
+  // 2. Sculpted Dual-Bank Island Terrain colored by Biome
   const R = blueprint.islandRadius;
   const canalHalfW = 3.5;
   const northEdgeZ = blueprint.canalZ - canalHalfW;
   const southEdgeZ = blueprint.canalZ + canalHalfW;
 
   const landGrassMat = new THREE.MeshStandardMaterial({
-    color: '#88ad74',
+    color: biome.meadowColor,
     roughness: 0.92,
     metalness: 0.02,
   });
   const embankmentMat = new THREE.MeshStandardMaterial({
-    color: '#b8b0a0',
+    color: biome.embankmentColor,
     roughness: 0.85,
-    metalness: 0.05,
+    metalness: 0.06,
   });
   const terrainHeight = 1.3;
   const bevelThick = 0.22;
 
-  // North main landmass (top face sits cleanly at y = 0.0)
   const northShape = createIslandHalfShape(R, 'north', northEdgeZ, blueprint.seed + 1);
   const northGeo = new THREE.ExtrudeGeometry(northShape, {
     depth: terrainHeight,
@@ -312,7 +478,6 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
   northIsland.receiveShadow = true;
   root.add(northIsland);
 
-  // South waterfront landmass (top face sits cleanly at y = 0.0)
   const southShape = createIslandHalfShape(R, 'south', southEdgeZ, blueprint.seed + 2);
   const southGeo = new THREE.ExtrudeGeometry(southShape, {
     depth: terrainHeight,
@@ -327,10 +492,10 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
   southIsland.receiveShadow = true;
   root.add(southIsland);
 
-  // Crisp stone quay edge ledges fitted flush along both canal banks
+  // Stone quay ledges along both canal banks
   const northQuayLen = Math.sqrt(Math.max(100, R * R - northEdgeZ * northEdgeZ)) * 1.98;
   const southQuayLen = Math.sqrt(Math.max(100, R * R - southEdgeZ * southEdgeZ)) * 1.98;
-  const quayMat = new THREE.MeshStandardMaterial({ color: '#cec7b8', roughness: 0.78 });
+  const quayMat = new THREE.MeshStandardMaterial({ color: biome.quayColor, roughness: 0.78 });
   const northQuay = new THREE.Mesh(new THREE.BoxGeometry(northQuayLen, 0.24, 0.72), quayMat);
   northQuay.position.set(0, 0.04, northEdgeZ - 0.18);
   northQuay.receiveShadow = true;
@@ -341,23 +506,15 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
   southQuay.receiveShadow = true;
   root.add(southQuay);
 
-  // 3. Expansive Luminous Ocean & Canal Water Plane
-  const waterGeo = new THREE.PlaneGeometry(620, 620, 48, 48);
-  waterGeo.rotateX(-Math.PI / 2);
-  const waterMat = new THREE.MeshStandardMaterial({
-    color: '#3f8ea8',
-    roughness: 0.22,
-    metalness: 0.32,
-    flatShading: false,
-  });
-  const waterMesh = new THREE.Mesh(waterGeo, waterMat);
-  waterMesh.position.y = -0.82;
-  waterMesh.receiveShadow = true;
-  root.add(waterMesh);
+  // 3. Animated Ocean & Canal Water Plane
+  const water = createAnimatedWater(blueprint);
+  if (includeBackdrop) {
+    root.add(water.mesh);
+  }
 
   // 4. Road Network & Stone Arched Bridges across the Canal
   const roadBaseTex = getRoadTexture();
-  const bridgeStoneMat = new THREE.MeshStandardMaterial({ color: '#d4ccbc', roughness: 0.74 });
+  const bridgeStoneMat = new THREE.MeshStandardMaterial({ color: biome.quayColor, roughness: 0.74 });
   const bridgeRailingMat = new THREE.MeshStandardMaterial({ color: '#46515e', roughness: 0.5, metalness: 0.45 });
 
   for (const seg of blueprint.roads) {
@@ -379,28 +536,25 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
       roughness: 0.84,
       metalness: 0.06,
     });
+    roadMaterials.push(roadMat);
 
     if (seg.isBridge) {
-      // Sculptural Stone Arched Bridge spanning the canal!
       const bridgeGroup = new THREE.Group();
       bridgeGroup.position.set(midX, 0.18, midZ);
       bridgeGroup.rotation.y = angle;
 
-      // Deck
       const deck = new THREE.Mesh(new THREE.BoxGeometry(seg.width, 0.3, length), bridgeStoneMat);
       deck.position.y = 0.08;
       deck.castShadow = true;
       deck.receiveShadow = true;
       bridgeGroup.add(deck);
 
-      // Road surface on top of deck
       const deckRoad = new THREE.Mesh(new THREE.PlaneGeometry(seg.width - 0.55, length), roadMat);
       deckRoad.rotation.x = -Math.PI / 2;
       deckRoad.position.y = 0.25;
       deckRoad.receiveShadow = true;
       bridgeGroup.add(deckRoad);
 
-      // Left & right parapets + stone piers
       for (const side of [-1, 1]) {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.46, length), bridgeStoneMat);
         rail.position.set(side * (seg.width / 2 - 0.12), 0.38, 0);
@@ -411,7 +565,6 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
         cap.position.set(side * (seg.width / 2 - 0.12), 0.62, 0);
         bridgeGroup.add(cap);
 
-        // Bridge pillar lamps at ends
         for (const zEnd of [-length * 0.42, length * 0.42]) {
           const lamp = createStreetLamp(sharedLampGlobeMat);
           lamp.scale.setScalar(0.8);
@@ -420,7 +573,6 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
         }
       }
 
-      // Bridge stone abutments dipping into water
       for (const zPier of [-length * 0.36, 0, length * 0.36]) {
         const pier = new THREE.Mesh(new THREE.BoxGeometry(seg.width + 0.35, 1.35, 0.65), bridgeStoneMat);
         pier.position.set(0, -0.58, zPier);
@@ -439,7 +591,7 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
     }
   }
 
-  // 5. Central Civic Plaza (GitHub Profile Core Monument at 0, 0)
+  // 5. Central Civic Plaza
   const plazaGroup = new THREE.Group();
   plazaGroup.name = 'central-plaza';
 
@@ -452,7 +604,6 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
   plazaBase.receiveShadow = true;
   plazaGroup.add(plazaBase);
 
-  // Ornamental fountain basin
   const marbleMat = new THREE.MeshStandardMaterial({ color: '#f0ebe1', roughness: 0.42, metalness: 0.08 });
   const brassMat = new THREE.MeshStandardMaterial({ color: '#d4a64e', roughness: 0.28, metalness: 0.76 });
   const fountainWaterMat = new THREE.MeshStandardMaterial({
@@ -473,7 +624,6 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
   basinWater.position.y = 0.58;
   plazaGroup.add(basinWater);
 
-  // Animated fountain droplets
   const fountainDrops: THREE.Mesh[] = [];
   const dropMat = new THREE.MeshStandardMaterial({ color: '#e0f7ff', roughness: 0.1, transparent: true, opacity: 0.85 });
   for (let i = 0; i < 12; i++) {
@@ -486,7 +636,6 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
     fountainDrops.push(drop);
   }
 
-  // Founder's Monument Spire (height reflects account age, followers & stars!)
   const mh = blueprint.plaza.monumentHeight;
   const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.85, 1.4, 8), marbleMat);
   plinth.position.y = 1.1;
@@ -511,7 +660,6 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
   lanternCore.position.y = 1.8 + mh * 0.72 + 0.8;
   plazaGroup.add(lanternCore);
 
-  // Orbiting Golden Star Rings around the Civic Spire!
   const plazaRings: THREE.Mesh[] = [];
   for (let i = 0; i < blueprint.plaza.rings; i++) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.15 + i * 0.26, 0.055, 8, 28), brassMat);
@@ -522,7 +670,6 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
     plazaRings.push(ring);
   }
 
-  // Perimeter plaza trees & streetlamps
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
     const tx = Math.cos(a) * (blueprint.plaza.radius - 1.3);
@@ -546,19 +693,19 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
 
   // 6. District Block Plinths, Nameplates, Trees, Streetlamps & Highlight Frames
   const districtGroups = new Map<string, BuiltDistrictGroup>();
+  const cherryOrigins: THREE.Vector3[] = [];
 
   for (const district of blueprint.districts) {
     const style = ARCHITECTURAL_STYLES[district.styleId];
     const dGroup = new THREE.Group();
     dGroup.name = `district:${district.id}`;
 
-    // Sidewalk stone plinth subtly tinted to the repo's language palette
-    const plinthColor = new THREE.Color(style.pavementColor);
+    const basePlinthColor = new THREE.Color(style.pavementColor);
     if (district.overgrowthLevel > 0.5) {
-      plinthColor.lerp(new THREE.Color('#8e9c80'), 0.28);
+      basePlinthColor.lerp(new THREE.Color('#8e9c80'), 0.28);
     }
     const plinthMat = new THREE.MeshStandardMaterial({
-      color: plinthColor,
+      color: basePlinthColor.clone(),
       roughness: 0.82,
       metalness: 0.04,
     });
@@ -573,21 +720,20 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
     plinthMesh.userData.districtId = district.id;
     dGroup.add(plinthMesh);
 
-    // Subtle colored district curb strip around top edge
-    const accentTrimMat = new THREE.MeshStandardMaterial({
-      color: style.badgeColor,
+    const baseCurbColor = new THREE.Color(style.badgeColor);
+    const curbMat = new THREE.MeshStandardMaterial({
+      color: baseCurbColor.clone(),
       roughness: 0.5,
       metalness: 0.2,
     });
     const strip = new THREE.Mesh(
       new THREE.BoxGeometry(district.width + 0.14, 0.09, district.depth + 0.14),
-      accentTrimMat
+      curbMat
     );
     strip.position.set(district.x, 0.08, district.z);
     strip.userData.districtId = district.id;
     dGroup.add(strip);
 
-    // Selection / Hover luminous ground frame (visible on hover/select)
     const frameGeo = new THREE.RingGeometry(
       Math.max(district.width, district.depth) * 0.56,
       Math.max(district.width, district.depth) * 0.61,
@@ -605,8 +751,12 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
     highlightFrame.position.set(district.x, district.plinthHeight + 0.06, district.z);
     dGroup.add(highlightFrame);
 
-    // 3D Miniature Architectural District Street Sign Plaque!
-    const signTex = createDistrictSignTexture(district.id, district.primaryLanguage, style.badgeColor);
+    const signTex = createDistrictSignTexture(
+      district.id,
+      district.primaryLanguage,
+      style.badgeColor,
+      district.framework?.shortLabel
+    );
     const signBoard = new THREE.Mesh(
       new THREE.PlaneGeometry(3.4, 0.85),
       new THREE.MeshBasicMaterial({ map: signTex, transparent: true })
@@ -620,8 +770,6 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
     signBoard.userData.districtId = district.id;
     dGroup.add(signBoard);
 
-    // Distinct Repo Identity Landmarks on the Block Plinth:
-    // 0. High Prosperity Gilded Trim
     if (district.prosperity.prosperityTier === 'gilded') {
       const goldTrimMat = new THREE.MeshStandardMaterial({
         color: '#f59e0b',
@@ -638,7 +786,6 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
       dGroup.add(goldCurb);
     }
 
-    // 1. Release Milestone Triumphal Archway!
     if (district.hasMilestoneArch) {
       const archMat = new THREE.MeshStandardMaterial({
         color: district.prosperity.prosperityTier === 'gilded' ? '#f59e0b' : '#94a3b8',
@@ -663,15 +810,10 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
       crown.rotation.y = Math.PI / 4;
       archGroup.add(crown);
 
-      archGroup.position.set(
-        district.x,
-        district.plinthHeight,
-        district.z + district.depth / 2 - 0.7
-      );
+      archGroup.position.set(district.x, district.plinthHeight, district.z + district.depth / 2 - 0.7);
       dGroup.add(archGroup);
     }
 
-    // 2. High-Prosperity Downtown Fountain
     if (district.hasFountain) {
       const fountainGroup = new THREE.Group();
       const fountainRim = new THREE.Mesh(
@@ -699,7 +841,6 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
       dGroup.add(fountainGroup);
     }
 
-    // 3. Live Web Deployment / GitHub Pages → Glowing Corner Broadcast Lighthouse Spire!
     if (district.hasLiveBeacon) {
       const spirePole = new THREE.Mesh(
         new THREE.CylinderGeometry(0.04, 0.08, 2.9, 6),
@@ -728,7 +869,6 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
       dGroup.add(beaconOrb);
     }
 
-    // 2. Wiki Enabled → Miniature Courtyard Reading Pavilion Kiosk!
     if (district.hasLibraryKiosk) {
       const kiosk = new THREE.Group();
       const base = new THREE.Mesh(
@@ -750,7 +890,6 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
       dGroup.add(kiosk);
     }
 
-    // 3. Forked Repository → Twin-Pillar Guild Annex Entry Archway!
     if (district.isForkAnnex) {
       const archMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.6, metalness: 0.25 });
       const archGroup = new THREE.Group();
@@ -770,14 +909,12 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
       dGroup.add(archGroup);
     }
 
-    // District streetlamps
     for (const lp of district.lamps) {
       const lamp = createStreetLamp(sharedLampGlobeMat);
       lamp.position.set(lp.x, district.plinthHeight, lp.z);
       dGroup.add(lamp);
     }
 
-    // District trees (stored with foundedAt for time-lapse sprouting!)
     const builtTrees: BuiltDistrictGroup['trees'] = [];
     district.trees.forEach((tr, idx) => {
       const tree = createStylizedTree(tr.variant, hashString(`${district.id}:tree:${idx}`));
@@ -785,7 +922,16 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
       tree.scale.setScalar(tr.scale);
       tree.rotation.y = (idx * 1.7) % (Math.PI * 2);
       dGroup.add(tree);
-      builtTrees.push({ mesh: tree, foundedAt: tr.foundedAt, targetScale: tr.scale });
+      builtTrees.push({
+        mesh: tree,
+        foundedAt: tr.foundedAt,
+        targetScale: tr.scale,
+        variant: tr.variant,
+        phase: (idx * 1.37) % (Math.PI * 2),
+      });
+      if (tr.variant === 'cherry') {
+        cherryOrigins.push(new THREE.Vector3(tr.x, district.plinthHeight + 1.5, tr.z));
+      }
     });
 
     root.add(dGroup);
@@ -793,29 +939,43 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
       district,
       group: dGroup,
       plinth: plinthMesh,
+      plinthMat,
+      curbMat,
+      basePlinthColor,
+      baseCurbColor,
       highlightFrame,
       trees: builtTrees,
     });
   }
 
-  // 7. Coastal Parkland Perimeter Trees (gives the island rich natural green framing!)
+  // 7. Coastal Parkland Perimeter Trees
+  const perimeterTrees: { mesh: THREE.Object3D; phase: number }[] = [];
   const perimeterCount = Math.min(54, Math.max(26, Math.round(R * 0.72)));
+  const biomeTrees: TreeProp['variant'][] =
+    biome.id === 'nordic_fjord' || biome.id === 'basalt_harbor'
+      ? ['pine', 'pine', 'oak', 'cypress']
+      : biome.id === 'venetian_canals'
+        ? ['cherry', 'cypress', 'oak', 'cherry']
+        : ['oak', 'cypress', 'cherry', 'oak'];
+
   for (let i = 0; i < perimeterCount; i++) {
     const a = (i / perimeterCount) * Math.PI * 2 + rng.range(-0.04, 0.04);
     const rad = R * rng.range(0.84, 0.94);
     const tx = Math.cos(a) * rad;
     const tz = Math.sin(a) * rad;
-    // Skip canal band
     if (tz > northEdgeZ - 1.2 && tz < southEdgeZ + 1.2) continue;
-    const tree = createStylizedTree(rng.pick(['oak', 'pine', 'cypress', 'oak', 'cherry']), blueprint.seed + i * 31);
+    const variant = rng.pick(biomeTrees);
+    const tree = createStylizedTree(variant, blueprint.seed + i * 31);
     tree.position.set(tx, 0.02, tz);
     tree.scale.setScalar(rng.range(0.9, 1.5));
     root.add(tree);
+    perimeterTrees.push({ mesh: tree, phase: rng.range(0, Math.PI * 2) });
   }
 
-  // 8. Subtle Elevated Transit Links (glowing parabolic arcs connecting related repos)
+  // 8. Elevated Transit Links
   const transitGroup = new THREE.Group();
   transitGroup.name = 'transit-links';
+  const transitCurves: TransitCurveSpec[] = [];
   for (const link of blueprint.transitLinks) {
     const start = new THREE.Vector3(link.x1, 0.8, link.z1);
     const end = new THREE.Vector3(link.x2, 0.8, link.z2);
@@ -827,48 +987,52 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
     const lineMat = new THREE.LineBasicMaterial({
       color: new THREE.Color(link.color),
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.28,
     });
     const arc = new THREE.Line(lineGeo, lineMat);
     transitGroup.add(arc);
+    transitCurves.push({ curve, color: link.color, speed: 0.22 + rng.range(0, 0.14) });
   }
   root.add(transitGroup);
 
   // 9. Soft Volumetric-Style Drifting Clouds
   const cloudsGroup = new THREE.Group();
-  const cloudMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    roughness: 0.95,
-    metalness: 0,
-    transparent: true,
-    opacity: 0.82,
-  });
-  for (let i = 0; i < 14; i++) {
-    const cloud = new THREE.Group();
-    const puffCount = rng.int(3, 5);
-    for (let p = 0; p < puffCount; p++) {
-      const r = rng.range(2.2, 4.4);
-      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), cloudMat);
-      puff.position.set(
-        (p - puffCount / 2) * rng.range(2.0, 2.8),
-        rng.range(-0.4, 0.7),
-        rng.range(-1.4, 1.4)
-      );
-      puff.scale.set(1.2, 0.58, 0.95);
-      cloud.add(puff);
+  if (includeBackdrop) {
+    const cloudMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      roughness: 0.95,
+      metalness: 0,
+      transparent: true,
+      opacity: 0.82,
+    });
+    for (let i = 0; i < 14; i++) {
+      const cloud = new THREE.Group();
+      const puffCount = rng.int(3, 5);
+      for (let p = 0; p < puffCount; p++) {
+        const r = rng.range(2.2, 4.4);
+        const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), cloudMat);
+        puff.position.set(
+          (p - puffCount / 2) * rng.range(2.0, 2.8),
+          rng.range(-0.4, 0.7),
+          rng.range(-1.4, 1.4)
+        );
+        puff.scale.set(1.2, 0.58, 0.95);
+        cloud.add(puff);
+      }
+      const angle = rng.range(0, Math.PI * 2);
+      const dist = rng.range(18, R * 1.45);
+      cloud.position.set(Math.cos(angle) * dist, rng.range(28, 42), Math.sin(angle) * dist);
+      cloud.userData.speed = rng.range(0.35, 0.85);
+      cloud.userData.bound = R * 1.75;
+      cloudsGroup.add(cloud);
     }
-    const angle = rng.range(0, Math.PI * 2);
-    const dist = rng.range(18, R * 1.45);
-    cloud.position.set(Math.cos(angle) * dist, rng.range(28, 42), Math.sin(angle) * dist);
-    cloud.userData.speed = rng.range(0.35, 0.85);
-    cloud.userData.bound = R * 1.75;
-    cloudsGroup.add(cloud);
+    root.add(cloudsGroup);
   }
-  root.add(cloudsGroup);
 
   return {
     root,
-    waterMesh,
+    waterMesh: water.mesh,
+    waterUniforms: water.uniforms,
     skyMesh: sky.mesh,
     skyUniforms: sky.uniforms,
     cloudsGroup,
@@ -876,7 +1040,99 @@ export function buildCityEnvironment(blueprint: CityBlueprint): BuiltEnvironment
     plazaRings,
     fountainDrops,
     districtGroups,
+    perimeterTrees,
+    cherryOrigins,
     lampGlobeMaterials,
+    roadMaterials,
     transitGroup,
+    transitCurves,
   };
+}
+
+/**
+ * Builds a monumental Grand Suspension Bridge spanning between Primary & Comparison islands!
+ */
+export function buildTwinIslandBridge(
+  primaryRadius: number,
+  compareOffsetX: number,
+  compareRadius: number,
+  sharedLanguageCount: number
+): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'twin-archipelago-bridge';
+
+  const startX = primaryRadius * 0.94;
+  const endX = compareOffsetX - compareRadius * 0.94;
+  const span = Math.max(12, endX - startX);
+  const midX = (startX + endX) / 2;
+
+  const deckMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.72, metalness: 0.25 });
+  const towerMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.38, metalness: 0.45 });
+  const cableMat = new THREE.MeshStandardMaterial({
+    color: '#fbbf24',
+    emissive: '#f59e0b',
+    emissiveIntensity: 0.55,
+    roughness: 0.25,
+    metalness: 0.8,
+  });
+
+  // Main deck
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(span + 4, 0.55, 4.2), deckMat);
+  deck.position.set(midX, 0.85, 0);
+  deck.castShadow = true;
+  deck.receiveShadow = true;
+  g.add(deck);
+
+  // Twin monumental suspension pylons
+  const pylonXs = [startX + span * 0.24, endX - span * 0.24];
+  const pylonH = 12.5;
+  for (const px of pylonXs) {
+    for (const sz of [-1.9, 1.9]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.85, pylonH, 0.85), towerMat);
+      col.position.set(px, pylonH / 2 - 1.2, sz);
+      col.castShadow = true;
+      g.add(col);
+    }
+    const crossTop = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.72, 4.6), towerMat);
+    crossTop.position.set(px, pylonH - 2.2, 0);
+    g.add(crossTop);
+
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), cableMat);
+    beacon.position.set(px, pylonH - 1.0, 0);
+    g.add(beacon);
+  }
+
+  // Sweeping catenary suspension cables along both sides
+  for (const sz of [-1.9, 1.9]) {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(startX - 1.5, 1.4, sz),
+      new THREE.Vector3(pylonXs[0], pylonH - 1.4, sz),
+      new THREE.Vector3(midX, 3.2, sz),
+      new THREE.Vector3(pylonXs[1], pylonH - 1.4, sz),
+      new THREE.Vector3(endX + 1.5, 1.4, sz),
+    ]);
+    const cable = new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 0.1, 6, false), cableMat);
+    g.add(cable);
+  }
+
+  // Glowing synergy arch over the bridge proportional to shared languages
+  const arcCount = Math.min(4, Math.max(1, sharedLanguageCount));
+  for (let i = 0; i < arcCount; i++) {
+    const arcCurve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(startX, 1.4, (i - (arcCount - 1) / 2) * 0.8),
+      new THREE.Vector3(midX, 9.5 + i * 1.8, (i - (arcCount - 1) / 2) * 0.8),
+      new THREE.Vector3(endX, 1.4, (i - (arcCount - 1) / 2) * 0.8)
+    );
+    const arcGeo = new THREE.TubeGeometry(arcCurve, 28, 0.08, 6, false);
+    const arcMat = new THREE.MeshStandardMaterial({
+      color: '#38bdf8',
+      emissive: '#0ea5e9',
+      emissiveIntensity: 0.75,
+      transparent: true,
+      opacity: 0.72,
+    });
+    g.add(new THREE.Mesh(arcGeo, arcMat));
+  }
+
+  return g;
 }

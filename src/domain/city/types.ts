@@ -1,3 +1,5 @@
+import type { MunicipalZone } from '../decision/types';
+
 export type CommitCategory =
   | 'feat'
   | 'fix'
@@ -20,7 +22,19 @@ export type StyleId =
   | 'swift_pavilion'
   | 'web_canal'
   | 'devops_port'
-  | 'polyglot_library';
+  | 'polyglot_library'
+  | 'csharp_crystal'
+  | 'kotlin_prism'
+  | 'flutter_wing'
+  | 'php_arcade'
+  | 'elixir_honeycomb'
+  | 'functional_observatory'
+  | 'zig_atelier'
+  | 'science_observatory'
+  | 'data_vault'
+  | 'web3_citadel'
+  | 'silicon_fab'
+  | 'game_arcade';
 
 export type BuildingArchetype =
   | 'glass_terrace'
@@ -32,7 +46,102 @@ export type BuildingArchetype =
   | 'gabled_townhouse'
   | 'cupertino_pavilion'
   | 'control_tower'
-  | 'heritage_hall';
+  | 'heritage_hall'
+  | 'crystal_galleria'
+  | 'prism_pavilion'
+  | 'kinetic_wing'
+  | 'haussmann_arcade'
+  | 'honeycomb_spire'
+  | 'lambda_observatory'
+  | 'titanium_atelier'
+  | 'astro_observatory'
+  | 'data_rotunda'
+  | 'obsidian_citadel'
+  | 'wafer_fab'
+  | 'arcade_stage';
+
+export type FrameworkId =
+  | 'react'
+  | 'nextjs'
+  | 'astro'
+  | 'vue'
+  | 'svelte'
+  | 'angular'
+  | 'tailwind'
+  | 'pytorch_ai'
+  | 'django'
+  | 'fastapi'
+  | 'kubernetes'
+  | 'docker'
+  | 'terraform'
+  | 'nodejs'
+  | 'deno'
+  | 'bun'
+  | 'spring'
+  | 'rails'
+  | 'laravel'
+  | 'threejs'
+  | 'game_engine'
+  | 'mobile_cross';
+
+export interface FrameworkSignature {
+  id: FrameworkId;
+  name: string;
+  shortLabel: string;
+  badgeColor: string;
+  accentColor: string;
+  architecturalOverlay: string;
+  description: string;
+}
+
+export type BiomeId =
+  | 'botanical_atoll'
+  | 'nordic_fjord'
+  | 'venetian_canals'
+  | 'basalt_harbor';
+
+export interface CityBiome {
+  id: BiomeId;
+  label: string;
+  subtitle: string;
+  description: string;
+  landColor: string;
+  meadowColor: string;
+  embankmentColor: string;
+  quayColor: string;
+  waterDayShallow: string;
+  waterDayDeep: string;
+  waterNightShallow: string;
+  waterNightDeep: string;
+  foamColor: string;
+}
+
+export type CircadianRhythmId =
+  | 'night_owl'
+  | 'early_bird'
+  | 'twilight_crafter'
+  | 'steady_day';
+
+export interface CircadianProfile {
+  rhythm: CircadianRhythmId;
+  label: string;
+  peakWindow: string;
+  description: string;
+  nightShare: number; // 0..1
+  morningShare: number; // 0..1
+  sampleCount: number;
+}
+
+export interface ArchitecturalDnaItem {
+  id: string;
+  feature: string;
+  reason: string;
+  category: 'language' | 'framework' | 'scale' | 'vitality' | 'community' | 'craft';
+}
+
+export type CityLens = 'architecture' | 'vitality' | 'prestige' | 'tech_debt';
+export type RideTarget = 'none' | 'canal_boat' | 'sailboat' | 'seabird';
+export type PostcardPreset = 'current' | 'golden' | 'night' | 'blueprint';
 
 export type DistrictVitality = 'active' | 'thriving' | 'dormant' | 'heritage';
 export type DistrictTier = 'downtown' | 'midtown' | 'outskirts';
@@ -176,6 +285,7 @@ export interface BuildingBlueprint {
   archetype: BuildingArchetype;
   language: string;
   styleId: StyleId;
+  framework?: FrameworkSignature | null;
   dominantCommitType: CommitCategory;
   seed: number;
   localX: number;
@@ -198,6 +308,7 @@ export interface BuildingBlueprint {
   overgrowth: number; // 0..1
   prestige: number; // 0..1
   dnaTags: string[];
+  dnaReasons?: ArchitecturalDnaItem[];
 }
 
 export interface TreeProp {
@@ -220,6 +331,7 @@ export interface DistrictBlueprint {
   styleId: StyleId;
   styleName: string;
   accentColor: string;
+  framework?: FrameworkSignature | null;
   vitality: DistrictVitality;
   vitalityLabel: string;
   tier: DistrictTier;
@@ -250,6 +362,11 @@ export interface DistrictBlueprint {
   lastActiveAt: number;
   architecturalSummary: string;
   languageShares: { language: string; percentage: number; color: string; styleId: StyleId }[];
+  dnaReasons?: ArchitecturalDnaItem[];
+  assignedZone?: MunicipalZone;
+  aiRole?: string;
+  aiRationale?: string;
+  aiFeatures?: string[];
 }
 
 export interface RoadSegment {
@@ -281,6 +398,7 @@ export interface CityClimate {
   vitalityScore: number; // 0..100
   recommendedTimeOfDay: number; // 0..24
   recommendedWeather: WeatherMode;
+  circadian?: CircadianProfile;
 }
 
 export interface TimelineMilestone {
@@ -308,6 +426,12 @@ export interface CityStats {
     percentage: number;
     color: string;
   }[];
+  detectedFrameworks?: {
+    id: FrameworkId;
+    name: string;
+    count: number;
+    color: string;
+  }[];
 }
 
 export interface CityBlueprint {
@@ -319,6 +443,7 @@ export interface CityBlueprint {
   source: GitHubProfilePayload['source'];
   rateLimit?: GitHubProfilePayload['rateLimit'];
   climate: CityClimate;
+  biome: CityBiome;
   stats: CityStats;
   islandRadius: number;
   canalZ: number;
@@ -342,11 +467,13 @@ export interface CityBlueprint {
 }
 
 export interface HoverInfo {
-  type: 'building' | 'district' | 'plaza';
+  type: 'building' | 'district' | 'plaza' | 'monument' | 'transit_corridor';
   screenX: number;
   screenY: number;
   districtId?: string;
   buildingId?: string;
+  monumentIndex?: number;
+  corridorIndex?: number;
   title: string;
   subtitle: string;
   accentColor: string;
@@ -354,7 +481,24 @@ export interface HoverInfo {
 }
 
 export interface SelectionState {
-  type: 'district' | 'building' | 'plaza';
+  type: 'district' | 'building' | 'plaza' | 'monument' | 'transit_corridor';
   districtId?: string;
   buildingId?: string;
+  monumentIndex?: number;
+  corridorIndex?: number;
+  monumentTitle?: string;
+  corridorLabel?: string;
+}
+
+export interface TourStop {
+  id: string;
+  title: string;
+  subtitle: string;
+  caption: string;
+  selection: SelectionState;
+  worldX: number;
+  worldZ: number;
+  distance: number;
+  pitch: number;
+  yaw: number;
 }

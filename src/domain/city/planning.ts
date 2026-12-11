@@ -26,6 +26,8 @@ import {
 } from './naming';
 import { classifyRepoDomain, computeDistrictProsperity } from './analysis';
 import { computeClimate } from './climate';
+import { detectRepoFramework } from './frameworks';
+import { buildBuildingDnaReasons, buildDistrictDnaReasons, resolveCityBiome } from './biomes';
 
 const CELL_STRIDE = 22;
 const CANAL_Z = 13;
@@ -262,8 +264,9 @@ export function buildCityBlueprint(
     const commitDensityFactor = Math.min(1, Math.log10((repo.totalCommitEstimate || 5) + 1) / 3.0);
     const tierBonus = slot.tier === 'downtown' ? 1.4 : slot.tier === 'midtown' ? 0.45 : -0.45;
 
-    // Deep Domain & Prosperity Metrics
+    // Deep Domain, Framework Signature & Prosperity Metrics
     const domain = classifyRepoDomain(repo);
+    const framework = detectRepoFramework(repo);
     const prosperity = computeDistrictProsperity(repo, loc, repo.commits || []);
 
     const width = Math.min(
@@ -493,6 +496,7 @@ export function buildCityBlueprint(
         archetype: bStyle.archetype,
         language: bLang,
         styleId: bStyle.styleId,
+        framework: isHero ? framework : null,
         dominantCommitType: bCategory,
         seed: bSeed,
         localX,
@@ -541,6 +545,7 @@ export function buildCityBlueprint(
     const identityTraits: string[] = [
       formatLOCShort(loc),
       domain.shortLabel,
+      ...(framework ? [framework.shortLabel] : []),
       `${prosperity.prosperityScore}/100 Prosperity`,
       `${prosperity.fulfillmentScore}/100 Fulfillment`,
     ];
@@ -623,13 +628,14 @@ export function buildCityBlueprint(
       isForkAnnex ? ' (forked annex block)' : ''
     }${hasLiveBeacon ? ' with a live web broadcast spire' : ''}.`;
 
-    districts.push({
+    const districtObj: DistrictBlueprint = {
       id: repo.name,
       repo,
       primaryLanguage,
       styleId: primaryStyle.styleId,
       styleName: primaryStyle.styleName,
       accentColor: primaryStyle.badgeColor,
+      framework,
       vitality: vitalityInfo.vitality,
       vitalityLabel: vitalityInfo.label,
       tier: slot.tier,
@@ -660,7 +666,14 @@ export function buildCityBlueprint(
       lastActiveAt: repoLastMs,
       architecturalSummary,
       languageShares,
-    });
+    };
+
+    districtObj.dnaReasons = buildDistrictDnaReasons(districtObj);
+    for (const b of districtObj.buildings) {
+      b.dnaReasons = buildBuildingDnaReasons(b, districtObj);
+    }
+
+    districts.push(districtObj);
   });
 
   // Build crisp Avenue & Bridge Network covering all active cells
@@ -899,6 +912,16 @@ export function buildCityBlueprint(
   milestones.sort((a, b) => a.time - b.time);
 
   const climate = computeClimate(payload, districts, nowMs);
+  const biome = resolveCityBiome(primaryGlobalStyle, languageBreakdown);
+
+  const fwCounts = new Map<string, { id: NonNullable<DistrictBlueprint['framework']>['id']; name: string; count: number; color: string }>();
+  for (const d of districts) {
+    if (!d.framework) continue;
+    const prev = fwCounts.get(d.framework.id);
+    if (prev) prev.count += 1;
+    else fwCounts.set(d.framework.id, { id: d.framework.id, name: d.framework.name, count: 1, color: d.framework.badgeColor });
+  }
+  const detectedFrameworks = Array.from(fwCounts.values()).sort((a, b) => b.count - a.count);
 
   // Island radius scales dynamically to fit ALL districts comfortably!
   const islandRadius = Math.max(40, maxDistFromOrigin + 12 + cityRng.range(0, 2));
@@ -912,6 +935,7 @@ export function buildCityBlueprint(
     source: payload.source,
     rateLimit: payload.rateLimit,
     climate,
+    biome,
     stats: {
       totalStars,
       totalForks,
@@ -923,6 +947,7 @@ export function buildCityBlueprint(
       heritageDistricts,
       accountAgeYears,
       languageBreakdown,
+      detectedFrameworks,
     },
     islandRadius,
     canalZ: CANAL_Z,

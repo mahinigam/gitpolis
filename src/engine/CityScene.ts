@@ -1,21 +1,44 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type {
   CameraPreset,
   CityBlueprint,
+  CityLens,
   HoverInfo,
+  PostcardPreset,
+  RideTarget,
   SelectionState,
+  TourStop,
   WeatherMode,
 } from '../domain/city/types';
-import type { MunicipalDecisionPlan } from '../domain/decision/types';
+import type { MunicipalDecisionPlan, MunicipalZone } from '../domain/decision/types';
 import { createProceduralBuilding, type BuiltBuilding } from './builders/buildingFactory';
-import { buildCityEnvironment, type BuiltEnvironment } from './builders/environmentFactory';
+import {
+  buildCityEnvironment,
+  buildTwinIslandBridge,
+  type BuiltEnvironment,
+} from './builders/environmentFactory';
 import { CityLifeSystem } from './systems/lifeSystem';
-import { createHistoricalMonument, createAITransitCorridor } from './builders/municipalDecorators';
+import {
+  createAITransitCorridor,
+  createHistoricalMonument,
+  type BuiltTransitCorridor,
+} from './builders/municipalDecorators';
+import { CitySoundscape } from './audio/soundscape';
 
 export interface CitySceneCallbacks {
   onHover: (info: HoverInfo | null) => void;
   onSelect: (selection: SelectionState | null) => void;
+  onRideChange?: (target: RideTarget) => void;
+}
+
+export interface CameraTelemetry {
+  x: number;
+  z: number;
+  targetX: number;
+  targetZ: number;
+  yaw: number;
 }
 
 interface CameraFlight {
@@ -27,6 +50,14 @@ interface CameraFlight {
   duration: number;
 }
 
+const ZONE_CURB_COLORS: Record<MunicipalZone, string> = {
+  downtown_financial_core: '#d97706',
+  cybernetics_ai_biosphere: '#9333ea',
+  logistics_cloud_docks: '#0d9488',
+  civic_arts_district: '#ec4899',
+  ancient_heritage_quarter: '#64748b',
+};
+
 function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3);
 }
@@ -37,14 +68,32 @@ function easeOutBack(t: number): number {
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
+function detectSoftwareWebGL(): boolean {
+  try {
+    const probe = document.createElement('canvas');
+    const gl = (probe.getContext('webgl2') || probe.getContext('webgl')) as WebGLRenderingContext | null;
+    if (!gl) return false;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+    const lose = gl.getExtension('WEBGL_lose_context');
+    lose?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(renderer);
+  } catch {
+    return false;
+  }
+}
+
 export class CitySceneEngine {
   private container: HTMLElement;
   private callbacks: CitySceneCallbacks;
 
   private renderer: THREE.WebGLRenderer;
+  private isSoftwareGl: boolean;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private controls: OrbitControls;
+  private envRT: THREE.WebGLRenderTarget | null = null;
+  private soundscape = new CitySoundscape();
 
   private sunLight: THREE.DirectionalLight;
   private fillLight: THREE.DirectionalLight;
@@ -53,6 +102,7 @@ export class CitySceneEngine {
 
   private blueprint: CityBlueprint | null = null;
   private cityRoot: THREE.Group | null = null;
+  private compareRoot: THREE.Group | null = null;
   private env: BuiltEnvironment | null = null;
   private life: CityLifeSystem | null = null;
   private buildings: BuiltBuilding[] = [];
@@ -60,14 +110,18 @@ export class CitySceneEngine {
   private windowMaterials: THREE.MeshStandardMaterial[] = [];
   private beaconMaterials: THREE.MeshStandardMaterial[] = [];
 
-  // Google Decision Engine layers
+  // AI Municipal Decision Engine layers
   private aiTransitGroup: THREE.Group = new THREE.Group();
   private aiMonumentsGroup: THREE.Group = new THREE.Group();
+  private builtMonuments: THREE.Group[] = [];
+  private builtCorridors: BuiltTransitCorridor[] = [];
 
   // Interactive & atmosphere state
   private timeOfDay = 14.2;
   private targetTimeOfDay = 14.2;
   private weather: WeatherMode = 'clear';
+  private activeLens: CityLens = 'architecture';
+  private rideTarget: RideTarget = 'none';
   private timelineMs = Date.now();
   private entranceProgress = 1;
   private autoOrbit = false;
@@ -88,47 +142,79 @@ export class CitySceneEngine {
   private isPointerDown = false;
   private lastHoverCheck = 0;
 
+  // Scratch vectors & colors (zero render-loop allocation)
+  private _sunDir = new THREE.Vector3();
+  private _zenith = new THREE.Color();
+  private _horizon = new THREE.Color();
+  private _tmpColor = new THREE.Color();
+  private _waterShallow = new THREE.Color();
+  private _waterDeep = new THREE.Color();
+  private _cloudColor = new THREE.Color();
+  private _sunColor = new THREE.Color();
+  private _ridePos = new THREE.Vector3();
+  private _rideLook = new THREE.Vector3();
+  private _upAxis = new THREE.Vector3(0, 1, 0);
+  private _forward = new THREE.Vector3();
+  private _right = new THREE.Vector3();
+  private _move = new THREE.Vector3();
+  private _orbitOffset = new THREE.Vector3();
+
   private clock = new THREE.Clock();
   private animId = 0;
+  private paceTimer: number | null = null;
   private disposed = false;
 
   constructor(container: HTMLElement, callbacks: CitySceneCallbacks) {
     this.container = container;
     this.callbacks = callbacks;
+    this.isSoftwareGl = detectSoftwareWebGL();
 
-    // Renderer
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !this.isSoftwareGl,
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(
+      container.clientWidth || window.innerWidth,
+      container.clientHeight || window.innerHeight
+    );
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
 
-    // Scene & Fog
     this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color('#23384d');
     this.fog = new THREE.FogExp2('#d7e6f0', 0.0038);
     this.scene.fog = this.fog;
 
-    // Camera
-    const aspect = (container.clientWidth || window.innerWidth) / Math.max(1, container.clientHeight || window.innerHeight);
-    this.camera = new THREE.PerspectiveCamera(44, aspect, 0.5, 650);
+    // RoomEnvironment PMREM so metallic glass, titanium, corten, and brass shine crisply
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const roomEnv = new RoomEnvironment();
+      this.envRT = pmrem.fromScene(roomEnv, 0.04);
+      this.scene.environment = this.envRT.texture;
+      roomEnv.dispose();
+      pmrem.dispose();
+    } catch {
+      // Safe fallback if PMREM unavailable in mock context
+    }
+
+    const aspect =
+      (container.clientWidth || window.innerWidth) / Math.max(1, container.clientHeight || window.innerHeight);
+    this.camera = new THREE.PerspectiveCamera(44, aspect, 0.5, 780);
     this.camera.position.set(52, 42, 58);
 
-    // OrbitControls
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.075;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.055;
     this.controls.minPolarAngle = 0.14;
     this.controls.minDistance = 8.5;
-    this.controls.maxDistance = 170;
+    this.controls.maxDistance = 190;
     this.controls.panSpeed = 0.85;
     this.controls.rotateSpeed = 0.72;
     this.controls.zoomSpeed = 0.95;
@@ -136,15 +222,17 @@ export class CitySceneEngine {
 
     this.controls.addEventListener('start', () => {
       this.flight = null;
+      if (this.rideTarget !== 'none') {
+        this.setRideTarget('none');
+      }
     });
 
-    // Lighting Rig
     this.hemiLight = new THREE.HemisphereLight('#d4ecff', '#6a7c5e', 0.85);
     this.scene.add(this.hemiLight);
 
     this.sunLight = new THREE.DirectionalLight('#fff5de', 2.0);
     this.sunLight.position.set(55, 78, 42);
-    this.sunLight.castShadow = true;
+    this.sunLight.castShadow = !this.isSoftwareGl;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 10;
     this.sunLight.shadow.camera.far = 230;
@@ -161,7 +249,6 @@ export class CitySceneEngine {
     this.fillLight.position.set(-45, 32, -50);
     this.scene.add(this.fillLight);
 
-    // Events
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
@@ -169,9 +256,50 @@ export class CitySceneEngine {
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.addEventListener('pointerup', this.handlePointerUp);
     this.renderer.domElement.addEventListener('pointerleave', this.handlePointerLeave);
+    this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored);
 
     this.clock.start();
-    this.animate();
+    this.animId = requestAnimationFrame(this.animate);
+  }
+
+  private scheduleNextFrame() {
+    if (this.disposed) return;
+    if (!this.isSoftwareGl) {
+      this.animId = requestAnimationFrame(this.animate);
+      return;
+    }
+
+    // Pace continuous render loop on software WebGL so headless Chrome never stalls
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const pause = () => {
+      if (this.disposed) return;
+      this.paceTimer = window.setTimeout(() => {
+        if (!this.disposed) this.animId = requestAnimationFrame(this.animate);
+      }, 32);
+    };
+
+    if (gl && typeof gl.fenceSync === 'function') {
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      if (sync) {
+        const poll = () => {
+          if (this.disposed) {
+            gl.deleteSync(sync);
+            return;
+          }
+          if (gl.clientWaitSync(sync, 0, 0) !== gl.TIMEOUT_EXPIRED) {
+            gl.deleteSync(sync);
+            pause();
+          } else {
+            this.paceTimer = window.setTimeout(poll, 16);
+          }
+        };
+        poll();
+        return;
+      }
+    }
+    pause();
   }
 
   loadBlueprint(blueprint: CityBlueprint) {
@@ -181,14 +309,13 @@ export class CitySceneEngine {
     const root = new THREE.Group();
     root.name = 'city-root';
 
-    // 1. Environment (Island, Canal, Bridges, Plaza, District Plinths, Trees, Lamps, Sky, Clouds)
-    const env = buildCityEnvironment(blueprint);
+    const env = buildCityEnvironment(blueprint, { includeBackdrop: true });
     root.add(env.root);
 
-    // 2. Procedural Commit Buildings placed cleanly on their district plinths
     const buildings: BuiltBuilding[] = [];
     const windowMats: THREE.MeshStandardMaterial[] = [];
     const beaconMats: THREE.MeshStandardMaterial[] = [];
+    const steamOrigins: THREE.Vector3[] = [];
     const bMap = new Map<string, BuiltBuilding>();
 
     for (const district of blueprint.districts) {
@@ -200,14 +327,15 @@ export class CitySceneEngine {
         bMap.set(bBlueprint.id, built);
         windowMats.push(...built.windowMaterials);
         beaconMats.push(...built.beaconMaterials);
+        for (const origin of built.steamOrigins) {
+          steamOrigins.push(new THREE.Vector3(origin.x, origin.y + district.plinthHeight, origin.z));
+        }
       }
     }
 
-    // 3. Living Town System (Vehicles, Citizens, Harbor Boats, Birds, Cranes, Rain, Motes)
-    const life = new CityLifeSystem(blueprint);
+    const life = new CityLifeSystem(blueprint, env.transitCurves, steamOrigins, env.cherryOrigins);
     root.add(life.root);
 
-    // 4. Google Decision Engine dynamic layers
     this.aiTransitGroup = new THREE.Group();
     this.aiTransitGroup.name = 'ai-transit-corridors';
     root.add(this.aiTransitGroup);
@@ -226,17 +354,17 @@ export class CitySceneEngine {
 
     this.scene.add(root);
 
-    // Set atmosphere from live GitHub climate
     this.targetTimeOfDay = blueprint.climate.recommendedTimeOfDay;
     this.timeOfDay = blueprint.climate.recommendedTimeOfDay;
     this.weather = blueprint.climate.recommendedWeather;
     this.timelineMs = blueprint.timeline.endTime;
     this.entranceProgress = 0;
     this.selectedState = null;
+    this.setRideTarget('none');
+    this.applyLensStyling();
 
-    // Dynamically adapt camera distance, sky dome, ocean, and shadow bounds for large multi-ring cities!
     const R = blueprint.islandRadius;
-    this.controls.maxDistance = Math.max(185, R * 3.1);
+    this.controls.maxDistance = Math.max(195, R * 3.4);
     const shadowExt = Math.max(85, R * 1.18);
     this.sunLight.shadow.camera.left = -shadowExt;
     this.sunLight.shadow.camera.right = shadowExt;
@@ -250,10 +378,9 @@ export class CitySceneEngine {
       const waterScale = Math.max(1, R / 110);
       this.env.waterMesh.scale.set(waterScale, 1, waterScale);
     }
-    this.camera.far = Math.max(680, R * 8);
+    this.camera.far = Math.max(760, R * 9);
     this.camera.updateProjectionMatrix();
 
-    // Frame the whole coastal city majestically
     const camDist = Math.max(46, R * 1.15);
     this.flyTo(
       new THREE.Vector3(camDist * 0.85, camDist * 0.64, camDist * 0.92),
@@ -262,22 +389,101 @@ export class CitySceneEngine {
     );
   }
 
+  /**
+   * Loads (or clears) a secondary Twin Island side-by-side linked by a Grand Suspension Bridge!
+   */
+  setComparisonBlueprint(compareBlueprint: CityBlueprint | null) {
+    if (this.compareRoot) {
+      this.scene.remove(this.compareRoot);
+      this.disposeObject3D(this.compareRoot);
+      this.compareRoot = null;
+    }
+    if (!this.blueprint || !this.env) return;
+
+    if (!compareBlueprint) {
+      this.env.waterUniforms.uCompareOffsetX.value = 0;
+      this.env.waterUniforms.uCompareRadius.value = 0;
+      this.applyCameraPreset('overview');
+      return;
+    }
+
+    const offsetX = this.blueprint.islandRadius + compareBlueprint.islandRadius + 24;
+    const compareGroup = new THREE.Group();
+    compareGroup.name = 'compare-city-root';
+
+    const compEnv = buildCityEnvironment(compareBlueprint, { includeBackdrop: false });
+    compEnv.root.position.x = offsetX;
+    compareGroup.add(compEnv.root);
+
+    for (const district of compareBlueprint.districts) {
+      for (const bBlueprint of district.buildings) {
+        const built = createProceduralBuilding(bBlueprint);
+        built.group.position.set(bBlueprint.worldX + offsetX, district.plinthHeight, bBlueprint.worldZ);
+        compareGroup.add(built.group);
+      }
+    }
+
+    // Count shared languages for bridge synergy arcs
+    const primaryLangs = new Set(this.blueprint.stats.languageBreakdown.map((l) => l.language));
+    const sharedCount = compareBlueprint.stats.languageBreakdown.filter((l) =>
+      primaryLangs.has(l.language)
+    ).length;
+
+    const bridge = buildTwinIslandBridge(
+      this.blueprint.islandRadius,
+      offsetX,
+      compareBlueprint.islandRadius,
+      sharedCount
+    );
+    compareGroup.add(bridge);
+
+    this.compareRoot = compareGroup;
+    this.scene.add(compareGroup);
+
+    // Expand water & foam shader to surround both islands
+    this.env.waterUniforms.uCompareOffsetX.value = offsetX;
+    this.env.waterUniforms.uCompareRadius.value = compareBlueprint.islandRadius;
+    const spanR = offsetX + compareBlueprint.islandRadius;
+    const waterScale = Math.max(1.6, spanR / 110);
+    this.env.waterMesh.scale.set(waterScale, 1, waterScale);
+    this.env.waterMesh.position.x = offsetX * 0.5;
+    this.controls.maxDistance = Math.max(280, spanR * 2.4);
+
+    // Frame the Twin Archipelago majestically
+    const midX = offsetX * 0.5;
+    const dist = Math.max(85, spanR * 0.92);
+    this.flyTo(
+      new THREE.Vector3(midX, dist * 0.62, dist * 0.88),
+      new THREE.Vector3(midX, 2, 2),
+      1.25
+    );
+  }
+
+  private disposeObject3D(root: THREE.Object3D) {
+    root.traverse((obj) => {
+      if ((obj as THREE.Mesh).geometry) {
+        (obj as THREE.Mesh).geometry.dispose();
+      }
+      const mat = (obj as THREE.Mesh).material;
+      if (Array.isArray(mat)) {
+        mat.forEach((m) => {
+          if (!m.userData?.shared) m.dispose();
+        });
+      } else if (mat && !mat.userData?.shared) {
+        mat.dispose();
+      }
+    });
+  }
+
   private clearCurrentCity() {
+    if (this.compareRoot) {
+      this.scene.remove(this.compareRoot);
+      this.disposeObject3D(this.compareRoot);
+      this.compareRoot = null;
+    }
     if (this.cityRoot) {
       this.scene.remove(this.cityRoot);
-      this.cityRoot.traverse((obj) => {
-        if ((obj as THREE.Mesh).geometry) {
-          (obj as THREE.Mesh).geometry.dispose();
-        }
-        const mat = (obj as THREE.Mesh).material;
-        if (Array.isArray(mat)) {
-          mat.forEach((m) => {
-            if (!m.userData?.shared) m.dispose();
-          });
-        } else if (mat && !mat.userData?.shared) {
-          mat.dispose();
-        }
-      });
+      this.disposeObject3D(this.cityRoot);
     }
     this.cityRoot = null;
     this.env = null;
@@ -286,50 +492,174 @@ export class CitySceneEngine {
     this.buildingMap.clear();
     this.windowMaterials = [];
     this.beaconMaterials = [];
+    this.builtMonuments = [];
+    this.builtCorridors = [];
   }
 
   applyDecisionPlan(plan: MunicipalDecisionPlan) {
-
-    // Harmonize atmosphere with AI Decision recommendation
     this.targetTimeOfDay = plan.citySummary.suggestedTimeOfDay;
     this.weather = plan.citySummary.suggestedWeather;
 
-    // Reset current dynamic AI groups
     while (this.aiTransitGroup.children.length > 0) {
       const c = this.aiTransitGroup.children[0];
       this.aiTransitGroup.remove(c);
-      if ((c as any).geometry) (c as any).geometry.dispose();
+      this.disposeObject3D(c);
     }
     while (this.aiMonumentsGroup.children.length > 0) {
       const c = this.aiMonumentsGroup.children[0];
       this.aiMonumentsGroup.remove(c);
-      if ((c as any).geometry) (c as any).geometry.dispose();
+      this.disposeObject3D(c);
     }
+    this.builtMonuments = [];
+    this.builtCorridors = [];
 
     if (!this.blueprint) return;
 
-    // 1. Build Historical Landmark Monuments around the plaza promenade
     const islandR = this.blueprint.islandRadius;
     plan.historicalChronicles.forEach((chronicle, idx) => {
       const monument = createHistoricalMonument(
         chronicle,
         idx,
         plan.historicalChronicles.length,
-        islandR
+        islandR,
+        this.blueprint!.canalZ,
+        this.blueprint!.districts
       );
       this.aiMonumentsGroup.add(monument);
+      this.builtMonuments.push(monument);
     });
 
-    // 2. Build Glowing Inter-District Transit Corridors
-    plan.interDistrictConnections.forEach((conn) => {
-      const corridor = createAITransitCorridor(conn, this.blueprint!.districts);
+    plan.interDistrictConnections.forEach((conn, idx) => {
+      const corridor = createAITransitCorridor(conn, this.blueprint!.districts, idx);
       if (corridor) {
-        this.aiTransitGroup.add(corridor);
+        this.aiTransitGroup.add(corridor.group);
+        this.builtCorridors.push(corridor);
       }
     });
 
-    // Prosperity/fulfilment critiques are merged into the blueprint by the
-    // app layer (`withDecisionCritique`) so this class never mutates state.
+    this.life?.setAICorridors(this.builtCorridors);
+
+    // Visually tint district curbs according to AI assignedZone
+    if (this.env) {
+      for (const aiDist of plan.districts) {
+        const zoneColor = ZONE_CURB_COLORS[aiDist.assignedZone];
+        if (!zoneColor) continue;
+        for (const [, dGroup] of this.env.districtGroups) {
+          if (dGroup.district.id.toLowerCase() === aiDist.repoName.toLowerCase()) {
+            dGroup.baseCurbColor.set(zoneColor);
+            if (this.activeLens === 'architecture') {
+              dGroup.curbMat.color.set(zoneColor);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  setLens(lens: CityLens) {
+    this.activeLens = lens;
+    this.applyLensStyling();
+  }
+
+  private applyLensStyling() {
+    if (!this.env || !this.blueprint) return;
+
+    for (const [, dGroup] of this.env.districtGroups) {
+      const d = dGroup.district;
+      if (this.activeLens === 'architecture') {
+        dGroup.plinthMat.color.copy(dGroup.basePlinthColor);
+        dGroup.curbMat.color.copy(dGroup.baseCurbColor);
+      } else if (this.activeLens === 'vitality') {
+        const col =
+          d.vitality === 'active'
+            ? '#10b981'
+            : d.vitality === 'thriving'
+              ? '#38bdf8'
+              : d.vitality === 'dormant'
+                ? '#d97706'
+                : '#64748b';
+        dGroup.plinthMat.color.copy(dGroup.basePlinthColor).lerp(this._tmpColor.set(col), 0.52);
+        dGroup.curbMat.color.set(col);
+      } else if (this.activeLens === 'prestige') {
+        const isHigh = d.prosperity.prosperityScore >= 52;
+        const col = isHigh ? '#f59e0b' : '#475569';
+        dGroup.plinthMat.color.copy(dGroup.basePlinthColor).lerp(this._tmpColor.set(col), isHigh ? 0.5 : 0.45);
+        dGroup.curbMat.color.set(col);
+      } else if (this.activeLens === 'tech_debt') {
+        const health = d.prosperity.maintenanceHealth;
+        const col =
+          d.hasScaffolding || health < 55 ? '#ef4444' : health < 80 ? '#f59e0b' : '#14b8a6';
+        dGroup.plinthMat.color.copy(dGroup.basePlinthColor).lerp(this._tmpColor.set(col), 0.5);
+        dGroup.curbMat.color.set(col);
+      }
+    }
+
+    for (const built of this.buildings) {
+      const collarMat = built.lensCollar.material as THREE.MeshBasicMaterial;
+      if (this.activeLens === 'architecture') {
+        built.lensCollar.visible = false;
+        collarMat.opacity = 0;
+        continue;
+      }
+
+      const d = this.blueprint.districts.find((x) => x.id === built.blueprint.districtId);
+      if (!d) continue;
+
+      built.lensCollar.visible = true;
+      if (this.activeLens === 'vitality') {
+        collarMat.color.set(
+          d.vitality === 'active'
+            ? '#10b981'
+            : d.vitality === 'thriving'
+              ? '#38bdf8'
+              : d.vitality === 'dormant'
+                ? '#f59e0b'
+                : '#64748b'
+        );
+        collarMat.opacity = d.vitality === 'active' ? 0.85 : 0.55;
+      } else if (this.activeLens === 'prestige') {
+        const gilded = built.blueprint.prestige > 0.45 || d.prosperity.prosperityScore >= 52;
+        collarMat.color.set(gilded ? '#fbbf24' : '#475569');
+        collarMat.opacity = gilded ? 0.85 : 0.25;
+      } else {
+        const alert = Boolean(built.blueprint.hasScaffolding) || d.prosperity.maintenanceHealth < 60;
+        collarMat.color.set(alert ? '#ef4444' : '#14b8a6');
+        collarMat.opacity = alert ? 0.85 : 0.4;
+      }
+    }
+  }
+
+  setAudioEnabled(enabled: boolean) {
+    this.soundscape.setEnabled(enabled);
+  }
+
+  playChime(kind: 'select' | 'celebration' | 'tour' = 'select') {
+    this.soundscape.playChime(kind);
+  }
+
+  triggerMilestoneCelebration(districtId?: string, colorHex = '#fbbf24') {
+    if (!this.life || !this.blueprint) return;
+    let x = 0;
+    let z = 0;
+    if (districtId) {
+      const d = this.blueprint.districts.find((item) => item.id === districtId);
+      if (d) {
+        x = d.x;
+        z = d.z;
+      }
+    }
+    this.life.triggerCelebration(x, z, colorHex);
+    this.soundscape.playChime('celebration');
+  }
+
+  setRideTarget(target: RideTarget) {
+    if (this.rideTarget === target) return;
+    this.rideTarget = target;
+    if (target !== 'none') {
+      this.flight = null;
+      this.autoOrbit = false;
+    }
+    this.callbacks.onRideChange?.(target);
   }
 
   setTimeOfDay(hours: number) {
@@ -342,11 +672,12 @@ export class CitySceneEngine {
 
   setTimelineCursor(timestampMs: number) {
     this.timelineMs = timestampMs;
-    this.entranceProgress = 1; // manual scrub overrides entrance rise
+    this.entranceProgress = 1;
   }
 
   setAutoOrbit(enabled: boolean) {
     this.autoOrbit = enabled;
+    if (enabled) this.setRideTarget('none');
   }
 
   setShowTransitLinks(show: boolean) {
@@ -361,12 +692,68 @@ export class CitySceneEngine {
     this.highlightedLanguage = language;
   }
 
+  flyToWorldPoint(x: number, z: number, dist = 28) {
+    this.setRideTarget('none');
+    this.flyTo(new THREE.Vector3(x + dist * 0.65, dist * 0.62, z + dist * 0.72), new THREE.Vector3(x, 2.5, z), 0.9);
+  }
+
+  flyToTourStop(stop: TourStop) {
+    this.setRideTarget('none');
+    const pos = new THREE.Vector3(
+      stop.worldX + Math.sin(stop.yaw) * Math.cos(stop.pitch) * stop.distance,
+      Math.max(6, Math.sin(stop.pitch) * stop.distance + 4),
+      stop.worldZ + Math.cos(stop.yaw) * Math.cos(stop.pitch) * stop.distance
+    );
+    this.selectedState = stop.selection;
+    this.flyTo(pos, new THREE.Vector3(stop.worldX, 3.2, stop.worldZ), 1.25);
+    this.soundscape.playChime('tour');
+  }
+
+  flyToMonument(index: number) {
+    const mon = this.builtMonuments[index];
+    if (!mon) return;
+    this.setRideTarget('none');
+    const p = mon.position;
+    this.flyTo(new THREE.Vector3(p.x + 12, 10, p.z + 14), new THREE.Vector3(p.x, 4.2, p.z), 1.0);
+  }
+
+  flyToCorridor(index: number) {
+    const cor = this.builtCorridors[index];
+    if (!cor) return;
+    this.setRideTarget('none');
+    const m = cor.midpoint;
+    this.flyTo(new THREE.Vector3(m.x + 18, Math.max(14, m.y + 10), m.z + 20), new THREE.Vector3(m.x, m.y * 0.65, m.z), 1.0);
+  }
+
+  getCameraTelemetry(): CameraTelemetry {
+    const dx = this.controls.target.x - this.camera.position.x;
+    const dz = this.controls.target.z - this.camera.position.z;
+    return {
+      x: this.camera.position.x,
+      z: this.camera.position.z,
+      targetX: this.controls.target.x,
+      targetZ: this.controls.target.z,
+      yaw: Math.atan2(dx, dz),
+    };
+  }
+
   setSelection(selection: SelectionState | null, focusCamera = true) {
     this.selectedState = selection;
     if (!focusCamera || !this.blueprint || !selection) return;
+    this.setRideTarget('none');
 
     if (selection.type === 'plaza') {
       this.flyTo(new THREE.Vector3(16, 15, 20), new THREE.Vector3(0, 4.5, 0), 1.0);
+      return;
+    }
+
+    if (selection.type === 'monument' && typeof selection.monumentIndex === 'number') {
+      this.flyToMonument(selection.monumentIndex);
+      return;
+    }
+
+    if (selection.type === 'transit_corridor' && typeof selection.corridorIndex === 'number') {
+      this.flyToCorridor(selection.corridorIndex);
       return;
     }
 
@@ -398,6 +785,7 @@ export class CitySceneEngine {
 
   applyCameraPreset(preset: CameraPreset) {
     if (!this.blueprint) return;
+    this.setRideTarget('none');
     const R = this.blueprint.islandRadius;
     if (preset === 'overview') {
       this.autoOrbit = false;
@@ -425,141 +813,191 @@ export class CitySceneEngine {
     };
   }
 
-  captureSnapshotDataUrl(): string {
+  captureSnapshotDataUrl(preset: PostcardPreset = 'current'): string {
+    if (preset === 'current' || !this.blueprint) {
+      this.renderer.render(this.scene, this.camera);
+      return this.renderer.domElement.toDataURL('image/png');
+    }
+
+    const prevTime = this.timeOfDay;
+    const prevTargetTime = this.targetTimeOfDay;
+    const prevPos = this.camera.position.clone();
+    const prevTarget = this.controls.target.clone();
+    const R = this.blueprint.islandRadius;
+
+    if (preset === 'golden') {
+      this.timeOfDay = 17.6;
+      this.targetTimeOfDay = 17.6;
+    } else if (preset === 'night') {
+      this.timeOfDay = 22.4;
+      this.targetTimeOfDay = 22.4;
+    } else if (preset === 'blueprint') {
+      this.timeOfDay = 12.8;
+      this.targetTimeOfDay = 12.8;
+      this.camera.position.set(0, Math.max(74, R * 1.85), 10);
+      this.controls.target.set(0, 0, 4);
+      this.camera.lookAt(this.controls.target);
+    }
+
+    this.updateAtmosphere(0.016, this.clock.elapsedTime);
     this.renderer.render(this.scene, this.camera);
-    return this.renderer.domElement.toDataURL('image/png');
+    const dataUrl = this.renderer.domElement.toDataURL('image/png');
+
+    // Restore seamlessly
+    this.timeOfDay = prevTime;
+    this.targetTimeOfDay = prevTargetTime;
+    this.camera.position.copy(prevPos);
+    this.controls.target.copy(prevTarget);
+    this.camera.lookAt(this.controls.target);
+    this.updateAtmosphere(0.016, this.clock.elapsedTime);
+    return dataUrl;
   }
 
   private updateAtmosphere(dt: number, elapsed: number): number {
-    // Smoothly interpolate timeOfDay across shortest circular arc
     let diff = this.targetTimeOfDay - this.timeOfDay;
     if (diff > 12) diff -= 24;
     if (diff < -12) diff += 24;
-    this.timeOfDay = (this.timeOfDay + diff * Math.min(1, dt * 4.5) + 24) % 24;
+    if (Math.abs(diff) < 0.04) {
+      this.timeOfDay = this.targetTimeOfDay;
+    } else {
+      this.timeOfDay = (this.timeOfDay + diff * Math.min(1, dt * 7.5) + 24) % 24;
+    }
 
-    // Sun angle: 6:00 sunrise, 12:00 zenith, 18:00 sunset
     const sunAngle = ((this.timeOfDay - 6) / 24) * Math.PI * 2;
-    const sunElev = Math.sin(sunAngle); // -1 midnight .. +1 noon
+    const sunElev = Math.sin(sunAngle);
     const sunHoriz = Math.cos(sunAngle);
 
-    const sunDir = new THREE.Vector3(sunHoriz * 0.88, Math.max(-0.3, sunElev), 0.42).normalize();
-    const lightDist = 92;
-    this.sunLight.position.copy(sunDir).multiplyScalar(lightDist);
+    this._sunDir.set(sunHoriz * 0.88, Math.max(-0.3, sunElev), 0.42).normalize();
+    this.sunLight.position.copy(this._sunDir).multiplyScalar(92);
     if (sunElev < 0.05) {
-      // Moon directional rim light at night so silhouettes stay crisp and sculptural!
       this.sunLight.position.set(-45, 58, -32);
     }
 
-    // Compute smooth regime factors
     const dayFactor = THREE.MathUtils.smoothstep(sunElev, -0.08, 0.32);
     const goldenFactor = Math.exp(-Math.pow((sunElev - 0.1) / 0.22, 2));
     const nightFactor = 1 - THREE.MathUtils.smoothstep(sunElev, -0.18, 0.14);
 
-    // Sky & Fog Palette
-    const zenithDay = new THREE.Color('#3b86c8');
-    const zenithGolden = new THREE.Color('#35527d');
-    const zenithNight = new THREE.Color('#0b1326');
+    this._zenith
+      .set('#0b1326')
+      .lerp(this._tmpColor.set('#3b86c8'), dayFactor)
+      .lerp(this._tmpColor.set('#35527d'), goldenFactor * 0.72);
 
-    const horizonDay = new THREE.Color('#dcebf7');
-    const horizonGolden = new THREE.Color('#f7b278');
-    const horizonNight = new THREE.Color('#1a2844');
+    this._horizon
+      .set('#1a2844')
+      .lerp(this._tmpColor.set('#dcebf7'), dayFactor)
+      .lerp(this._tmpColor.set('#f7b278'), goldenFactor * 0.85);
 
-    const zenith = zenithNight.clone().lerp(zenithDay, dayFactor).lerp(zenithGolden, goldenFactor * 0.72);
-    const horizon = horizonNight.clone().lerp(horizonDay, dayFactor).lerp(horizonGolden, goldenFactor * 0.85);
-
-    // Weather adjustments (Rain / Mist)
     if (this.weather === 'rain') {
-      zenith.lerp(new THREE.Color('#475569'), 0.62);
-      horizon.lerp(new THREE.Color('#7b8a9b'), 0.65);
+      this._zenith.lerp(this._tmpColor.set('#475569'), 0.62);
+      this._horizon.lerp(this._tmpColor.set('#7b8a9b'), 0.65);
     } else if (this.weather === 'mist') {
-      horizon.lerp(new THREE.Color('#e8dec8'), 0.45 * dayFactor + 0.25);
+      this._horizon.lerp(this._tmpColor.set('#e8dec8'), 0.45 * dayFactor + 0.25);
     }
 
-    // Update sky dome shader uniforms
-    if (this.env) {
-      this.env.skyUniforms.uZenithColor.value.copy(zenith);
-      this.env.skyUniforms.uHorizonColor.value.copy(horizon);
+    if (this.env && this.blueprint) {
+      const biome = this.blueprint.biome;
+      this.env.skyUniforms.uZenithColor.value.copy(this._zenith);
+      this.env.skyUniforms.uHorizonColor.value.copy(this._horizon);
       this.env.skyUniforms.uSunColor.value
         .set('#fff6d6')
-        .lerp(new THREE.Color('#ff8e47'), goldenFactor * 0.85);
-      this.env.skyUniforms.uSunDir.value.copy(sunDir);
+        .lerp(this._tmpColor.set('#ff8e47'), goldenFactor * 0.85);
+      this.env.skyUniforms.uSunDir.value.copy(this._sunDir);
       this.env.skyUniforms.uStarAlpha.value = this.weather === 'rain' ? 0 : nightFactor * 0.95;
       this.env.skyUniforms.uTime.value = elapsed;
 
-      // Water reacts to sky & weather
-      const waterMat = this.env.waterMesh.material as THREE.MeshStandardMaterial;
-      const waterDay = this.weather === 'rain' ? new THREE.Color('#3b5d6e') : new THREE.Color('#3c90ad');
-      const waterGolden = new THREE.Color('#4d778c');
-      const waterNight = new THREE.Color('#112238');
-      waterMat.color
-        .copy(waterNight)
-        .lerp(waterDay, dayFactor)
-        .lerp(waterGolden, goldenFactor * 0.45);
-      waterMat.roughness = this.weather === 'rain' ? 0.34 : 0.2;
+      // Animated Water Shader uniforms
+      const wu = this.env.waterUniforms;
+      wu.uTime.value = elapsed;
+      wu.uSunDir.value.copy(this._sunDir);
+      wu.uSunColor.value.copy(this.env.skyUniforms.uSunColor.value);
+      wu.uRainFactor.value = this.weather === 'rain' ? 1.0 : 0.0;
 
-      // Streetlamp globes glow warmly at dusk/night
-      const lampIntensity = 0.14 + nightFactor * 2.2 + (this.weather === 'rain' ? 0.55 : 0);
+      this._waterShallow
+        .set(biome.waterNightShallow)
+        .lerp(this._tmpColor.set(biome.waterDayShallow), dayFactor)
+        .lerp(this._tmpColor.set('#5e8296'), goldenFactor * 0.35);
+      this._waterDeep
+        .set(biome.waterNightDeep)
+        .lerp(this._tmpColor.set(biome.waterDayDeep), dayFactor);
+
+      if (this.weather === 'rain') {
+        this._waterShallow.lerp(this._tmpColor.set('#334e5e'), 0.45);
+        this._waterDeep.lerp(this._tmpColor.set('#1e313d'), 0.45);
+      }
+      wu.uShallowColor.value.copy(this._waterShallow);
+      wu.uDeepColor.value.copy(this._waterDeep);
+
+      // Wet reflective asphalt sheen during rain
+      const roadRough = this.weather === 'rain' ? 0.22 : 0.84;
+      const roadMetal = this.weather === 'rain' ? 0.35 : 0.06;
+      for (const rm of this.env.roadMaterials) {
+        rm.roughness = roadRough;
+        rm.metalness = roadMetal;
+      }
+
+      const lampIntensity = 0.14 + nightFactor * 2.8 + (this.weather === 'rain' ? 0.55 : 0);
       for (const m of this.env.lampGlobeMaterials) {
         m.emissiveIntensity = lampIntensity;
       }
 
-      // Clouds tint with sunset/night
-      const cloudColor = new THREE.Color('#ffffff')
-        .lerp(new THREE.Color('#ffd3a8'), goldenFactor * 0.65)
-        .lerp(new THREE.Color('#2d3a54'), nightFactor * 0.82);
+      this._cloudColor
+        .set('#ffffff')
+        .lerp(this._tmpColor.set('#ffd3a8'), goldenFactor * 0.65)
+        .lerp(this._tmpColor.set('#1b263d'), nightFactor * 0.88);
       if (this.weather === 'rain') {
-        cloudColor.lerp(new THREE.Color('#64748b'), 0.65);
+        this._cloudColor.lerp(this._tmpColor.set('#55657a'), 0.62);
       }
       this.env.cloudsGroup.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (mesh.material && (mesh.material as THREE.MeshStandardMaterial).color) {
-          (mesh.material as THREE.MeshStandardMaterial).color.copy(cloudColor);
+          (mesh.material as THREE.MeshStandardMaterial).color.copy(this._cloudColor);
         }
       });
     }
 
-    // Fog matches horizon seamlessly
-    this.fog.color.copy(horizon);
+    this.fog.color.copy(this._horizon);
     this.fog.density =
-      this.weather === 'mist' ? 0.0072 : this.weather === 'rain' ? 0.0062 : 0.0031 + nightFactor * 0.0014;
+      this.weather === 'mist' ? 0.0072 : this.weather === 'rain' ? 0.0062 : 0.0029 + nightFactor * 0.0014;
 
-    // Directional Sun / Moon Light
-    const sunColor = new THREE.Color('#fff5e0')
-      .lerp(new THREE.Color('#ff9d54'), goldenFactor * 0.78)
-      .lerp(new THREE.Color('#7ca2e0'), nightFactor);
-    this.sunLight.color.copy(sunColor);
+    this._sunColor
+      .set('#fff5e0')
+      .lerp(this._tmpColor.set('#ff9d54'), goldenFactor * 0.78)
+      .lerp(this._tmpColor.set('#5a84c8'), nightFactor);
+    this.sunLight.color.copy(this._sunColor);
 
-    const weatherDim = this.weather === 'rain' ? 0.52 : this.weather === 'mist' ? 0.78 : 1.0;
-    this.sunLight.intensity = (0.48 + dayFactor * 1.75) * weatherDim;
+    const weatherDim = this.weather === 'rain' ? 0.58 : this.weather === 'mist' ? 0.8 : 1.0;
+    this.sunLight.intensity = (0.16 + dayFactor * 2.08) * weatherDim;
 
-    // Hemisphere ambient fill
-    this.hemiLight.color.copy(horizon).lerp(new THREE.Color('#ffffff'), 0.28);
+    this.hemiLight.color.copy(this._horizon).lerp(this._tmpColor.set('#ffffff'), 0.24 * dayFactor);
     this.hemiLight.groundColor
       .set('#5a6b54')
-      .lerp(new THREE.Color('#1d2738'), nightFactor * 0.8);
-    this.hemiLight.intensity = 0.42 + dayFactor * 0.55;
-    this.fillLight.intensity = 0.22 + (1 - nightFactor) * 0.3;
+      .lerp(this._tmpColor.set('#0c1528'), nightFactor * 0.92);
+    this.hemiLight.intensity = 0.14 + dayFactor * 0.82;
+    this.fillLight.intensity = 0.06 + (1 - nightFactor) * 0.42;
+    this.scene.environmentIntensity =
+      (0.08 + dayFactor * 0.44 + goldenFactor * 0.16) * (this.weather === 'rain' ? 0.72 : 1.0);
 
-    // Building Windows & Beacons smoothly wake up at dusk/night or during cozy rain!
+    // Night-owl rhythm profiles glow slightly brighter at twilight/night
+    const isNightOwl = this.blueprint?.climate.circadian?.rhythm === 'night_owl';
     const windowGlow = Math.max(
       0.06,
-      nightFactor * 1.18 + goldenFactor * 0.38 + (this.weather === 'rain' ? 0.35 : 0)
+      nightFactor * (isNightOwl ? 1.95 : 1.65) + goldenFactor * 0.48 + (this.weather === 'rain' ? 0.35 : 0)
     );
     for (const mat of this.windowMaterials) {
       mat.emissiveIntensity = windowGlow;
     }
-    const beaconGlow = 0.5 + nightFactor * 1.5;
+    const beaconGlow = 0.5 + nightFactor * (isNightOwl ? 2.1 : 1.75);
     for (const mat of this.beaconMaterials) {
       mat.emissiveIntensity = beaconGlow;
     }
 
+    this.soundscape.update(this.weather, nightFactor);
     return nightFactor;
   }
 
   private updateTimelineGrowth(dt: number) {
     if (!this.blueprint || !this.env) return;
 
-    // Smooth initial choreographed build-up animation when a new city loads
     if (this.entranceProgress < 1) {
       this.entranceProgress = Math.min(1, this.entranceProgress + dt * 0.85);
     }
@@ -567,7 +1005,6 @@ export class CitySceneEngine {
     const span = Math.max(1, this.blueprint.timeline.endTime - this.blueprint.timeline.startTime);
     const riseWindow = Math.max(86400000 * 24, span * 0.045);
 
-    // Central Plaza emerges first
     const plazaP = Math.min(
       1,
       Math.max(0, (this.timelineMs - this.blueprint.plaza.foundedAt + riseWindow * 0.8) / riseWindow)
@@ -575,10 +1012,12 @@ export class CitySceneEngine {
     const plazaScale = Math.max(0.001, easeOutCubic(plazaP * this.entranceProgress));
     this.env.plazaGroup.scale.set(1, plazaScale, 1);
 
-    // Districts plinths & trees
     for (const [id, dGroup] of this.env.districtGroups) {
       const d = dGroup.district;
-      const distP = Math.min(1, Math.max(0, (this.timelineMs - d.foundedAt + riseWindow * 0.35) / (riseWindow * 0.65)));
+      const distP = Math.min(
+        1,
+        Math.max(0, (this.timelineMs - d.foundedAt + riseWindow * 0.35) / (riseWindow * 0.65))
+      );
       const effectiveP = distP * Math.min(1, this.entranceProgress * 1.25);
 
       dGroup.group.visible = effectiveP > 0.01;
@@ -587,7 +1026,6 @@ export class CitySceneEngine {
         dGroup.plinth.scale.set(1, s, 1);
       }
 
-      // Highlight ring opacity (hover, selected, or language filter!)
       const isSelected = this.selectedState?.districtId === id;
       const isHovered = this.hoveredDistrictId === id;
       const isLangMatch =
@@ -597,7 +1035,6 @@ export class CitySceneEngine {
       const targetOpacity = isSelected ? 0.85 : isHovered ? 0.58 : isLangMatch ? 0.5 : 0.0;
       frameMat.opacity += (targetOpacity - frameMat.opacity) * Math.min(1, dt * 10);
 
-      // Sprouting trees
       for (const tr of dGroup.trees) {
         const tp = Math.min(1, Math.max(0, (this.timelineMs - tr.foundedAt) / (riseWindow * 0.7)));
         const ts = tr.targetScale * Math.max(0.001, easeOutBack(tp) * this.entranceProgress);
@@ -606,13 +1043,11 @@ export class CitySceneEngine {
       }
     }
 
-    // Individual commit buildings rising out of the ground!
     for (const built of this.buildings) {
       const bp = built.blueprint;
       const bSpan = Math.max(riseWindow * 0.75, bp.completedAt - bp.foundedAt);
       const rawP = Math.min(1, Math.max(0, (this.timelineMs - bp.foundedAt) / bSpan));
 
-      // Stagger entrance slightly by distance from center for a gorgeous ripple rise
       const distNorm = Math.min(1, Math.hypot(bp.worldX, bp.worldZ) / Math.max(1, this.blueprint.islandRadius));
       const entP = Math.min(1, Math.max(0, (this.entranceProgress - distNorm * 0.25) / 0.75));
       const p = rawP * entP;
@@ -631,7 +1066,17 @@ export class CitySceneEngine {
   }
 
   private updateCameraAndKeyboard(dt: number) {
-    // Active fly-to transition
+    // Ride-Along follow camera
+    if (this.rideTarget !== 'none' && this.life) {
+      if (this.life.getRidePose(this.rideTarget, this._ridePos, this._rideLook)) {
+        const damp = Math.min(1, dt * 3.8);
+        this.camera.position.lerp(this._ridePos, damp);
+        this.controls.target.lerp(this._rideLook, damp);
+        this.controls.update();
+        return;
+      }
+    }
+
     if (this.flight) {
       this.flight.elapsed += dt;
       const t = Math.min(1, this.flight.elapsed / this.flight.duration);
@@ -641,33 +1086,31 @@ export class CitySceneEngine {
       if (t >= 1) this.flight = null;
     }
 
-    // Optional cinematic auto-orbit
     if (this.autoOrbit && !this.flight && !this.isPointerDown) {
-      const offset = this.camera.position.clone().sub(this.controls.target);
-      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), dt * 0.14);
-      this.camera.position.copy(this.controls.target).add(offset);
+      this._orbitOffset.copy(this.camera.position).sub(this.controls.target);
+      this._orbitOffset.applyAxisAngle(this._upAxis, dt * 0.14);
+      this.camera.position.copy(this.controls.target).add(this._orbitOffset);
     }
 
-    // WASD / Arrow Free-Fly across the city
     if (this.keysPressed.size > 0) {
-      const forward = new THREE.Vector3();
-      this.camera.getWorldDirection(forward);
-      forward.y = 0;
-      forward.normalize();
-      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
-      const move = new THREE.Vector3();
+      this.camera.getWorldDirection(this._forward);
+      this._forward.y = 0;
+      this._forward.normalize();
+      this._right.crossVectors(this._forward, this._upAxis).normalize();
+      this._move.set(0, 0, 0);
       const speed = Math.max(14, this.camera.position.y * 0.75) * dt;
 
-      if (this.keysPressed.has('KeyW') || this.keysPressed.has('ArrowUp')) move.add(forward);
-      if (this.keysPressed.has('KeyS') || this.keysPressed.has('ArrowDown')) move.sub(forward);
-      if (this.keysPressed.has('KeyD') || this.keysPressed.has('ArrowRight')) move.add(right);
-      if (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft')) move.sub(right);
+      if (this.keysPressed.has('KeyW') || this.keysPressed.has('ArrowUp')) this._move.add(this._forward);
+      if (this.keysPressed.has('KeyS') || this.keysPressed.has('ArrowDown')) this._move.sub(this._forward);
+      if (this.keysPressed.has('KeyD') || this.keysPressed.has('ArrowRight')) this._move.add(this._right);
+      if (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft')) this._move.sub(this._right);
 
-      if (move.lengthSq() > 0.0001) {
+      if (this._move.lengthSq() > 0.0001) {
         this.flight = null;
-        move.normalize().multiplyScalar(speed);
-        this.camera.position.add(move);
-        this.controls.target.add(move);
+        this.setRideTarget('none');
+        this._move.normalize().multiplyScalar(speed);
+        this.camera.position.add(this._move);
+        this.controls.target.add(this._move);
       }
     }
 
@@ -675,11 +1118,12 @@ export class CitySceneEngine {
   }
 
   private performRaycast(clientX: number, clientY: number): {
-    type: 'building' | 'district' | 'plaza' | 'monument' | 'transit_corridor';
+    type: 'building' | 'district' | 'plaza' | 'monument' | 'transit_corridor' | 'ride';
     districtId?: string;
     buildingId?: string;
-    monumentData?: any;
-    transitData?: any;
+    rideTarget?: RideTarget;
+    monumentData?: Record<string, unknown>;
+    transitData?: Record<string, unknown>;
   } | null {
     if (!this.cityRoot || !this.blueprint) return null;
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -692,6 +1136,12 @@ export class CitySceneEngine {
     for (const hit of hits) {
       let obj: THREE.Object3D | null = hit.object;
       while (obj) {
+        if (obj.userData?.rideTarget) {
+          return {
+            type: 'ride',
+            rideTarget: obj.userData.rideTarget as RideTarget,
+          };
+        }
         if (obj.userData?.type === 'monument') {
           return {
             type: 'monument',
@@ -747,28 +1197,52 @@ export class CitySceneEngine {
 
     this.renderer.domElement.style.cursor = 'pointer';
 
-    if (hit.type === 'monument' && hit.monumentData) {
+    if (hit.type === 'ride' && hit.rideTarget) {
+      const label =
+        hit.rideTarget === 'canal_boat'
+          ? 'Canal Water Taxi'
+          : hit.rideTarget === 'sailboat'
+            ? 'Harbor Sailboat'
+            : 'Soaring Seabird';
       this.callbacks.onHover({
         type: 'plaza',
         screenX: e.clientX,
         screenY: e.clientY,
-        title: hit.monumentData.title,
-        subtitle: `${hit.monumentData.epoch} • ${hit.monumentData.era}`,
+        title: label,
+        subtitle: 'Click to hitch a scenic Ride-Along camera',
+        accentColor: '#0ea5e9',
+        badges: ['Ride-Along Camera'],
+      });
+      return;
+    }
+
+    if (hit.type === 'monument' && hit.monumentData) {
+      this.callbacks.onHover({
+        type: 'monument',
+        screenX: e.clientX,
+        screenY: e.clientY,
+        monumentIndex: Number(hit.monumentData.monumentIndex ?? 0),
+        title: String(hit.monumentData.title ?? 'Monument'),
+        subtitle: `${String(hit.monumentData.epoch ?? '')} · ${String(hit.monumentData.era ?? '')}`,
         accentColor: '#f59e0b',
-        badges: ['AI Monument', 'Historical Era'],
+        badges: ['AI Monument', 'Click to Inspect'],
       });
       return;
     }
 
     if (hit.type === 'transit_corridor' && hit.transitData) {
       this.callbacks.onHover({
-        type: 'plaza',
+        type: 'transit_corridor',
         screenX: e.clientX,
         screenY: e.clientY,
-        title: `${hit.transitData.source} ⇄ ${hit.transitData.target}`,
-        subtitle: hit.transitData.reason,
+        corridorIndex: Number(hit.transitData.corridorIndex ?? 0),
+        title: `${String(hit.transitData.source ?? '')} ⇄ ${String(hit.transitData.target ?? '')}`,
+        subtitle: String(hit.transitData.reason ?? ''),
         accentColor: '#38bdf8',
-        badges: [hit.transitData.connectionType.replace('_', ' ').toUpperCase(), 'AI Corridor'],
+        badges: [
+          String(hit.transitData.connectionType ?? 'corridor').replace('_', ' ').toUpperCase(),
+          'AI Corridor',
+        ],
       });
       return;
     }
@@ -779,6 +1253,14 @@ export class CitySceneEngine {
       const built = this.buildingMap.get(hit.buildingId);
       const district = this.blueprint.districts.find((d) => d.id === hit.districtId);
       if (built && district) {
+        const badges = [
+          `${built.blueprint.floors} floors`,
+          `${built.blueprint.commits.length} commits`,
+          built.blueprint.dominantCommitType.toUpperCase(),
+        ];
+        if (built.blueprint.framework) {
+          badges.unshift(built.blueprint.framework.shortLabel);
+        }
         this.callbacks.onHover({
           type: 'building',
           screenX: e.clientX,
@@ -786,13 +1268,9 @@ export class CitySceneEngine {
           districtId: district.id,
           buildingId: built.blueprint.id,
           title: built.blueprint.name,
-          subtitle: `${district.id} • ${built.blueprint.language}`,
+          subtitle: `${district.id} · ${built.blueprint.language}`,
           accentColor: district.accentColor,
-          badges: [
-            `${built.blueprint.floors} floors`,
-            `${built.blueprint.commits.length} commits`,
-            built.blueprint.dominantCommitType.toUpperCase(),
-          ],
+          badges,
         });
       }
       return;
@@ -803,6 +1281,14 @@ export class CitySceneEngine {
       this.hoveredDistrictId = hit.districtId;
       const district = this.blueprint.districts.find((d) => d.id === hit.districtId);
       if (district) {
+        const badges = [
+          district.estimatedLOC >= 1000
+            ? `~${(district.estimatedLOC / 1000).toFixed(1)}k LOC`
+            : `~${district.estimatedLOC} LOC`,
+          `★ ${district.repo.stargazersCount.toLocaleString()}`,
+          `${district.buildings.length} structures`,
+        ];
+        if (district.framework) badges.unshift(district.framework.shortLabel);
         this.callbacks.onHover({
           type: 'district',
           screenX: e.clientX,
@@ -811,14 +1297,7 @@ export class CitySceneEngine {
           title: district.id,
           subtitle: `${district.styleName} (${district.primaryLanguage})`,
           accentColor: district.accentColor,
-          badges: [
-            district.estimatedLOC >= 1000
-              ? `~${(district.estimatedLOC / 1000).toFixed(1)}k LOC`
-              : `~${district.estimatedLOC} LOC`,
-            `★ ${district.repo.stargazersCount.toLocaleString()}`,
-            `${district.buildings.length} structures`,
-            district.vitality,
-          ],
+          badges,
         });
       }
       return;
@@ -832,7 +1311,7 @@ export class CitySceneEngine {
         screenX: e.clientX,
         screenY: e.clientY,
         title: `${this.blueprint.cityName} Civic Plaza`,
-        subtitle: `@${this.blueprint.profile.login} • Founder's Monument`,
+        subtitle: `@${this.blueprint.profile.login} · ${this.blueprint.biome.label}`,
         accentColor: '#d97706',
         badges: [
           `${this.blueprint.profile.followers.toLocaleString()} followers`,
@@ -852,7 +1331,7 @@ export class CitySceneEngine {
     this.isPointerDown = false;
     this.renderer.domElement.style.cursor = 'grab';
     const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
-    if (dist > 6) return; // was a drag/orbit
+    if (dist > 6) return;
 
     const hit = this.performRaycast(e.clientX, e.clientY);
     if (!hit) {
@@ -861,12 +1340,39 @@ export class CitySceneEngine {
       return;
     }
 
-    if (hit.type === 'monument' || hit.type === 'transit_corridor') {
-      const sel: SelectionState = { type: 'plaza' };
-      this.setSelection(sel, true);
-      this.callbacks.onSelect(sel);
+    if (hit.type === 'ride' && hit.rideTarget) {
+      this.setRideTarget(hit.rideTarget);
+      this.soundscape.playChime('select');
       return;
     }
+
+    if (hit.type === 'monument' && hit.monumentData) {
+      const idx = Number(hit.monumentData.monumentIndex ?? 0);
+      const sel: SelectionState = {
+        type: 'monument',
+        monumentIndex: idx,
+        monumentTitle: String(hit.monumentData.title ?? 'Monument'),
+      };
+      this.setSelection(sel, true);
+      this.callbacks.onSelect(sel);
+      this.soundscape.playChime('select');
+      return;
+    }
+
+    if (hit.type === 'transit_corridor' && hit.transitData) {
+      const idx = Number(hit.transitData.corridorIndex ?? 0);
+      const sel: SelectionState = {
+        type: 'transit_corridor',
+        corridorIndex: idx,
+        corridorLabel: `${String(hit.transitData.source ?? '')} ⇄ ${String(hit.transitData.target ?? '')}`,
+      };
+      this.setSelection(sel, true);
+      this.callbacks.onSelect(sel);
+      this.soundscape.playChime('select');
+      return;
+    }
+
+    if (hit.type === 'ride') return;
 
     const sel: SelectionState = {
       type: hit.type,
@@ -875,6 +1381,7 @@ export class CitySceneEngine {
     };
     this.setSelection(sel, true);
     this.callbacks.onSelect(sel);
+    this.soundscape.playChime('select');
   };
 
   private handlePointerLeave = () => {
@@ -905,9 +1412,20 @@ export class CitySceneEngine {
     this.renderer.setSize(w, h);
   };
 
+  private handleContextLost = (e: Event) => {
+    e.preventDefault();
+    cancelAnimationFrame(this.animId);
+    if (this.paceTimer !== null) clearTimeout(this.paceTimer);
+  };
+
+  private handleContextRestored = () => {
+    if (!this.disposed) {
+      this.scheduleNextFrame();
+    }
+  };
+
   private animate = () => {
     if (this.disposed) return;
-    this.animId = requestAnimationFrame(this.animate);
 
     const dt = Math.min(0.05, this.clock.getDelta());
     const elapsed = this.clock.elapsedTime;
@@ -924,17 +1442,20 @@ export class CitySceneEngine {
         this.weather,
         this.timelineMs,
         this.buildings,
-        this.env
+        this.env,
+        this.showTransitLinks
       );
       this.env.transitGroup.visible = this.showTransitLinks;
     }
 
     this.renderer.render(this.scene, this.camera);
+    this.scheduleNextFrame();
   };
 
   dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.animId);
+    if (this.paceTimer !== null) clearTimeout(this.paceTimer);
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
@@ -942,7 +1463,14 @@ export class CitySceneEngine {
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
     this.renderer.domElement.removeEventListener('pointerleave', this.handlePointerLeave);
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
+    this.soundscape.dispose();
     this.clearCurrentCity();
+    if (this.envRT) {
+      this.envRT.dispose();
+      this.envRT = null;
+    }
     this.controls.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {

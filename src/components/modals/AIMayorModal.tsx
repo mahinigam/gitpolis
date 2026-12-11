@@ -24,6 +24,8 @@ interface AIMayorModalProps {
   errorMessage?: string | null;
   onClose: () => void;
   onGeneratePlan: (customKey?: string) => void;
+  onFlyToMonument?: (index: number) => void;
+  onInspectCorridor?: (index: number) => void;
 }
 
 export const AIMayorModal: React.FC<AIMayorModalProps> = ({
@@ -36,6 +38,8 @@ export const AIMayorModal: React.FC<AIMayorModalProps> = ({
   errorMessage,
   onClose,
   onGeneratePlan,
+  onFlyToMonument,
+  onInspectCorridor,
 }) => {
   const [keyInput, setKeyInput] = useState(() => getStoredGeminiKey());
   const [activeTab, setActiveTab] = useState<'dossier' | 'chronicles' | 'transit' | 'settings'>('dossier');
@@ -60,7 +64,7 @@ export const AIMayorModal: React.FC<AIMayorModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-md p-3 sm:p-5 animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 sm:p-5">
       <div
         className={`${panelClass} relative flex h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-white/20 shadow-2xl`}
       >
@@ -316,18 +320,36 @@ export const AIMayorModal: React.FC<AIMayorModalProps> = ({
                           {ch.narrative}
                         </p>
 
-                        <div className={`mt-3 flex items-center gap-2 rounded-xl p-3 border ${
-                          isNightUI
-                            ? 'bg-amber-950/30 border-amber-500/30 text-slate-100'
-                            : 'bg-amber-50 border-amber-300 text-slate-900'
-                        }`}>
-                          <Landmark className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                          <div className="min-w-0">
-                            <div className="font-display text-xs font-bold text-slate-950 dark:text-white">
-                              {ch.monument.name}
+                        <div
+                          className={`mt-3 flex items-center justify-between gap-2 rounded-xl p-3 border ${
+                            isNightUI
+                              ? 'bg-amber-950/30 border-amber-500/30 text-slate-100'
+                              : 'bg-amber-50 border-amber-300 text-slate-900'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Landmark className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                            <div className="min-w-0">
+                              <div className="font-display text-xs font-bold text-slate-950 dark:text-white">
+                                {ch.monument.name}
+                              </div>
+                              <div className={`text-[10.5px] truncate font-medium ${subtle}`}>
+                                {ch.monument.lore}
+                              </div>
                             </div>
-                            <div className={`text-[10.5px] truncate font-medium ${subtle}`}>{ch.monument.lore}</div>
                           </div>
+                          {onFlyToMonument && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onFlyToMonument(idx);
+                                onClose();
+                              }}
+                              className="shrink-0 rounded-xl bg-amber-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-amber-500 cursor-pointer whitespace-nowrap"
+                            >
+                              Fly to Monument
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -345,19 +367,33 @@ export const AIMayorModal: React.FC<AIMayorModalProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {plan.interDistrictConnections.map((conn, idx) => (
                       <div key={idx} className={`rounded-2xl p-3.5 ${cardBg}`}>
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono-code text-xs font-bold text-slate-950 dark:text-white">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono-code text-xs font-bold text-slate-950 dark:text-white truncate">
                             {conn.sourceRepo} ⇄ {conn.targetRepo}
                           </span>
-                          <span className="rounded-md bg-sky-100 text-sky-950 border border-sky-300 dark:bg-sky-950/80 dark:text-sky-200 dark:border-sky-500/50 px-2 py-0.5 font-mono-code text-[10px] font-bold">
+                          <span className="shrink-0 rounded-md bg-sky-100 text-sky-950 border border-sky-300 dark:bg-sky-950/80 dark:text-sky-200 dark:border-sky-500/50 px-2 py-0.5 font-mono-code text-[10px] font-bold">
                             {conn.connectionType.replace('_', ' ').toUpperCase()}
                           </span>
                         </div>
                         <p className={`mt-2 text-xs leading-relaxed ${subtle}`}>
                           {conn.synergyReason}
                         </p>
-                        <div className="mt-2 text-[10px] font-mono-code font-bold text-amber-900 dark:text-amber-300">
-                          Traffic Bandwidth: Level {conn.bandwidthWeight}/5
+                        <div className="mt-2.5 flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-mono-code font-bold text-amber-900 dark:text-amber-300">
+                            Bandwidth: Level {conn.bandwidthWeight}/5
+                          </span>
+                          {onInspectCorridor && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onInspectCorridor(idx);
+                                onClose();
+                              }}
+                              className="rounded-lg bg-sky-600 px-2.5 py-1 text-[10.5px] font-bold text-white hover:bg-sky-500 cursor-pointer whitespace-nowrap"
+                            >
+                              Inspect Corridor
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}

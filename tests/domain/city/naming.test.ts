@@ -69,6 +69,18 @@ describe('computeCityName', () => {
     web_canal: 'Canals',
     devops_port: 'Harbor',
     polyglot_library: 'Avenue',
+    csharp_crystal: 'Galleria',
+    kotlin_prism: 'Terrace',
+    flutter_wing: 'Reach',
+    php_arcade: 'Arcade',
+    elixir_honeycomb: 'Spire',
+    functional_observatory: 'Observatory',
+    zig_atelier: 'Works',
+    science_observatory: 'Campus',
+    data_vault: 'Rotunda',
+    web3_citadel: 'Bastion',
+    silicon_fab: 'Siliconia',
+    game_arcade: 'Playfield',
   };
 
   it('is deterministic', () => {

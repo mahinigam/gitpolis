@@ -9,6 +9,9 @@ import {
   Sparkles,
   Building2,
   Activity,
+  Compass,
+  Clock,
+  Cpu,
 } from 'lucide-react';
 import type { CityBlueprint, SelectionState } from '../../domain/city/types';
 
@@ -40,10 +43,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const [districtFilter, setDistrictFilter] = useState('');
 
   const panelClass = isNightUI ? 'glass-panel-dark' : 'glass-panel';
-  const subtle = isNightUI ? 'text-slate-200' : 'text-slate-700';
+  const subtle = isNightUI ? 'text-slate-300' : 'text-slate-700';
   const divider = isNightUI ? 'border-white/15' : 'border-slate-900/12';
-  const cardBg = isNightUI ? 'bg-white/10 border border-white/15' : 'bg-slate-900/[0.05] border border-slate-900/10';
-  const hoverBg = isNightUI ? 'hover:bg-white/16 hover:text-white' : 'hover:bg-slate-900/[0.09] hover:text-slate-950';
+  const cardBg = isNightUI
+    ? 'bg-white/8 border border-white/14'
+    : 'bg-slate-900/[0.045] border border-slate-900/10';
+  const hoverBg = isNightUI
+    ? 'hover:bg-white/14 hover:text-white'
+    : 'hover:bg-slate-900/[0.09] hover:text-slate-950';
 
   if (collapsed) {
     return (
@@ -51,7 +58,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         <button
           type="button"
           onClick={() => setCollapsed(false)}
-          className={`${panelClass} flex items-center gap-2 rounded-2xl px-3 py-2 text-xs font-bold transition hover:scale-[1.02] cursor-pointer`}
+          className={`${panelClass} flex items-center gap-2 rounded-2xl px-3 py-2 text-xs font-bold transition hover:scale-[1.02] cursor-pointer whitespace-nowrap`}
           title="Expand City Directory"
         >
           <img
@@ -68,7 +75,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
   return (
     <aside
-      className={`${panelClass} pointer-events-auto fixed left-3 top-[58px] bottom-[72px] z-20 flex w-[284px] flex-col overflow-hidden rounded-3xl sm:left-4 shadow-xl`}
+      className={`${panelClass} pointer-events-auto fixed left-3 top-[58px] bottom-3 z-20 flex w-[284px] flex-col overflow-hidden rounded-3xl sm:left-4 shadow-xl`}
     >
       {/* Profile City Header */}
       <div className={`border-b p-3.5 ${divider}`}>
@@ -76,7 +83,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           <button
             type="button"
             onClick={() => onSelect({ type: 'plaza' })}
-            className="group flex items-center gap-2.5 text-left cursor-pointer"
+            className="group flex items-center gap-2.5 text-left cursor-pointer min-w-0"
             title="Inspect Central Civic Plaza & GitHub Profile"
           >
             <img
@@ -100,22 +107,23 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           <button
             type="button"
             onClick={() => setCollapsed(true)}
-            className={`rounded-xl border border-transparent p-1.5 ${subtle} ${hoverBg} cursor-pointer`}
+            aria-label="Collapse Sidebar"
+            className={`rounded-xl border border-transparent p-1.5 ${subtle} ${hoverBg} cursor-pointer shrink-0`}
             title="Collapse Sidebar"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Live Climate Pill */}
-        <div className={`mt-3 rounded-2xl p-2.5 ${cardBg}`}>
+        {/* Live Climate + Biome + Circadian Meta */}
+        <div className={`mt-2.5 rounded-2xl p-2.5 ${cardBg}`}>
           <div className="flex items-center justify-between text-[11px]">
-            <span className="flex items-center gap-1.5 font-bold text-slate-950 dark:text-white">
-              <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+            <span className="flex items-center gap-1.5 font-bold text-slate-950 dark:text-white truncate">
+              <Sparkles className="h-3.5 w-3.5 text-amber-500 shrink-0" />
               <span className="truncate">{blueprint.climate.label.split('•')[0].trim()}</span>
             </span>
-            <span className="font-mono-code text-[10.5px] font-bold tabular-nums text-emerald-800 dark:text-emerald-300">
-              {blueprint.climate.vitalityScore}% Vitality
+            <span className="font-mono-code text-[10.5px] font-bold tabular-nums text-emerald-800 dark:text-emerald-300 shrink-0">
+              {blueprint.climate.vitalityScore}%
             </span>
           </div>
           <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
@@ -124,17 +132,34 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               style={{ width: `${blueprint.climate.vitalityScore}%` }}
             />
           </div>
+          <div className={`mt-1.5 flex flex-col gap-0.5 text-[10px] font-semibold ${subtle}`}>
+            <span className="flex items-center gap-1.5 truncate" title={blueprint.biome.description}>
+              <Compass className="h-3 w-3 text-emerald-500 shrink-0" />
+              <span className="truncate">{blueprint.biome.label}</span>
+            </span>
+            {blueprint.climate.circadian && (
+              <span
+                className="flex items-center gap-1.5 truncate"
+                title={blueprint.climate.circadian.description}
+              >
+                <Clock className="h-3 w-3 text-sky-500 shrink-0" />
+                <span className="truncate">
+                  {blueprint.climate.circadian.label} · {blueprint.climate.circadian.peakWindow}
+                </span>
+              </span>
+            )}
+          </div>
         </div>
 
         {/* 4 Compact Civic Stats */}
-        <div className="mt-2.5 grid grid-cols-4 gap-1.5 text-center">
+        <div className="mt-2 grid grid-cols-4 gap-1.5 text-center">
           <div className={`rounded-xl py-1.5 px-1 ${cardBg}`}>
-            <div className="flex items-center justify-center gap-0.5 font-mono-code text-xs font-bold tabular-nums text-slate-950 dark:text-white">
+            <div className="font-mono-code text-xs font-bold tabular-nums text-slate-950 dark:text-white">
               {blueprint.stats.totalStars >= 1000
                 ? `${(blueprint.stats.totalStars / 1000).toFixed(1)}k`
                 : blueprint.stats.totalStars}
             </div>
-            <div className={`flex items-center justify-center gap-0.5 text-[9.5px] font-bold ${isNightUI ? 'text-slate-300' : 'text-slate-800'}`}>
+            <div className={`flex items-center justify-center gap-0.5 text-[9.5px] font-bold ${subtle}`}>
               <Star className="h-2.5 w-2.5 text-amber-500" /> Stars
             </div>
           </div>
@@ -144,7 +169,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 ? `${(blueprint.profile.followers / 1000).toFixed(1)}k`
                 : blueprint.profile.followers}
             </div>
-            <div className={`flex items-center justify-center gap-0.5 text-[9.5px] font-bold ${isNightUI ? 'text-slate-300' : 'text-slate-800'}`}>
+            <div className={`flex items-center justify-center gap-0.5 text-[9.5px] font-bold ${subtle}`}>
               <Users className="h-2.5 w-2.5 text-sky-500" /> Citizens
             </div>
           </div>
@@ -152,7 +177,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             <div className="font-mono-code text-xs font-bold tabular-nums text-slate-950 dark:text-white">
               {blueprint.districts.length}
             </div>
-            <div className={`flex items-center justify-center gap-0.5 text-[9.5px] font-bold ${isNightUI ? 'text-slate-300' : 'text-slate-800'}`}>
+            <div className={`flex items-center justify-center gap-0.5 text-[9.5px] font-bold ${subtle}`}>
               <Layers className="h-2.5 w-2.5 text-indigo-500" /> Blocks
             </div>
           </div>
@@ -160,14 +185,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             <div className="font-mono-code text-xs font-bold tabular-nums text-slate-950 dark:text-white">
               {blueprint.stats.totalBuildings}
             </div>
-            <div className={`flex items-center justify-center gap-0.5 text-[9.5px] font-bold ${isNightUI ? 'text-slate-300' : 'text-slate-800'}`}>
+            <div className={`flex items-center justify-center gap-0.5 text-[9.5px] font-bold ${subtle}`}>
               <Building2 className="h-2.5 w-2.5 text-amber-500" /> Towers
             </div>
           </div>
         </div>
       </div>
 
-      {/* Architectural Style Legend */}
+      {/* Architectural Style & Framework Signatures */}
       <div className={`border-b px-3.5 py-2.5 ${divider}`}>
         <div className="mb-1.5 flex items-center justify-between">
           <span className={`text-[10.5px] font-bold uppercase tracking-wider ${subtle}`}>
@@ -183,8 +208,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             </button>
           )}
         </div>
-        {/* Stacked Language Bar */}
-        <div className="mb-2 flex h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800 ring-1 ring-black/5 dark:ring-white/10">
+        <div className="mb-2 flex h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
           {blueprint.stats.languageBreakdown.map((l) => (
             <div
               key={l.language}
@@ -205,19 +229,53 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 onMouseLeave={() => {
                   if (!active) onHighlightLanguage(null);
                 }}
-                className={`flex items-center gap-1.5 rounded-lg border px-2 py-0.5 text-[10.5px] font-semibold transition cursor-pointer ${
+                className={`flex items-center gap-1 rounded-lg border px-1.5 py-0.5 text-[10.5px] font-semibold transition cursor-pointer ${
                   active
-                    ? 'border-amber-500/50 bg-amber-500/20 text-amber-900 dark:text-amber-200'
+                    ? 'border-amber-500/60 bg-amber-500/20 text-amber-900 dark:text-amber-200'
                     : `border-transparent ${cardBg} ${hoverBg}`
                 }`}
               >
                 <span className="h-2 w-2 rounded-full" style={{ backgroundColor: l.color }} />
                 <span>{l.language}</span>
-                <span className={`font-mono-code text-[9.5px] font-bold ${subtle}`}>{Math.round(l.percentage)}%</span>
+                <span className={`font-mono-code text-[9.5px] font-bold ${subtle}`}>
+                  {Math.round(l.percentage)}%
+                </span>
               </button>
             );
           })}
         </div>
+
+        {/* Detected Frameworks Strip */}
+        {blueprint.stats.detectedFrameworks && blueprint.stats.detectedFrameworks.length > 0 && (
+          <div className="mt-2 pt-2 border-t border-slate-900/8 dark:border-white/10">
+            <div className={`mb-1 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider ${subtle}`}>
+              <Cpu className="h-3 w-3 text-sky-500" />
+              Framework Rooftops
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {blueprint.stats.detectedFrameworks.slice(0, 5).map((fw) => {
+                const isVeryDark =
+                  fw.color.toLowerCase() === '#0f172a' ||
+                  fw.color.toLowerCase() === '#18181b' ||
+                  fw.color.toLowerCase() === '#111827';
+                const accent = isNightUI && isVeryDark ? '#cbd5e1' : fw.color;
+                return (
+                  <span
+                    key={fw.id}
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono-code text-[10px] font-bold"
+                    style={{
+                      backgroundColor: `${accent}22`,
+                      border: `1px solid ${accent}55`,
+                    }}
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accent }} />
+                    {fw.name}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Repo Districts List */}
@@ -237,11 +295,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               type="text"
               value={districtFilter}
               onChange={(e) => setDistrictFilter(e.target.value)}
-              placeholder="Filter repo districts..."
+              placeholder="Filter repo or framework..."
               className={`w-full rounded-xl border px-2.5 py-1 text-[11px] font-semibold outline-none ${
                 isNightUI
                   ? 'border-white/20 bg-slate-900/80 text-white placeholder:text-slate-400'
-                  : 'border-slate-400 bg-white text-slate-950 placeholder:text-slate-600'
+                  : 'border-slate-300 bg-white text-slate-950 placeholder:text-slate-500'
               }`}
             />
           </div>
@@ -249,12 +307,15 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
         <div className="thin-scroll flex-1 overflow-y-auto px-2 pb-2.5">
           {blueprint.districts
-            .filter((d) =>
-              districtFilter.trim() === ''
-                ? true
-                : d.id.toLowerCase().includes(districtFilter.toLowerCase()) ||
-                  d.primaryLanguage.toLowerCase().includes(districtFilter.toLowerCase())
-            )
+            .filter((d) => {
+              const q = districtFilter.trim().toLowerCase();
+              if (!q) return true;
+              return (
+                d.id.toLowerCase().includes(q) ||
+                d.primaryLanguage.toLowerCase().includes(q) ||
+                (d.framework?.name.toLowerCase().includes(q) ?? false)
+              );
+            })
             .map((d) => {
               const isSelected = selection?.districtId === d.id;
               const isFilteredOut =
@@ -280,17 +341,21 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                         className="h-2.5 w-2.5 shrink-0 rounded-[4px]"
                         style={{ backgroundColor: d.accentColor }}
                       />
-                      <span className="truncate text-xs font-bold text-slate-950 dark:text-white">{d.id}</span>
+                      <span className="truncate text-xs font-bold text-slate-950 dark:text-white">
+                        {d.id}
+                      </span>
                     </div>
                     <div className={`mt-0.5 flex items-center gap-1.5 text-[10.5px] font-semibold ${subtle}`}>
-                      <span className={`h-1.5 w-1.5 rounded-full ${VITALITY_DOT[d.vitality]}`} />
+                      <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${VITALITY_DOT[d.vitality]}`} />
                       <span className="truncate">{d.primaryLanguage}</span>
-                      <span>•</span>
-                      <span className="font-mono-code text-[9.5px] font-bold">
-                        {d.estimatedLOC >= 1000
-                          ? `${(d.estimatedLOC / 1000).toFixed(1)}k LOC`
-                          : `${d.estimatedLOC} LOC`}
-                      </span>
+                      {d.framework && (
+                        <>
+                          <span>·</span>
+                          <span className="truncate font-mono-code text-[9.5px] font-bold text-sky-700 dark:text-sky-300">
+                            {d.framework.shortLabel}
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
                   <div className="shrink-0 text-right">
@@ -302,7 +367,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                           : d.repo.stargazersCount}
                       </div>
                     )}
-                    <div className={`text-[9.5px] font-bold uppercase tracking-wider ${isNightUI ? 'text-slate-300' : 'text-slate-700'}`}>{d.tier}</div>
+                    <div className={`text-[9.5px] font-bold uppercase tracking-wider ${subtle}`}>
+                      {d.tier}
+                    </div>
                   </div>
                 </button>
               );

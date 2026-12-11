@@ -72,6 +72,18 @@ export function generateBuildingName(
     web_canal: ['Canal House', 'Design Loft', 'Gallery', 'Atelier', 'Studio'],
     devops_port: ['Control Tower', 'Terminal', 'Depot', 'Beacon', 'Station'],
     polyglot_library: ['Archive', 'Library', 'Hall', 'Pavilion', 'Scriptorium'],
+    csharp_crystal: ['Galleria', 'Crystal Tower', 'Diagrid', 'Pavilion', 'Atrium'],
+    kotlin_prism: ['Prism', 'Terrace', 'Pavilion', 'Cantilever', 'Spire'],
+    flutter_wing: ['Wing', 'Canopy', 'Aerodrome', 'Pavilion', 'Concourse'],
+    php_arcade: ['Arcade', 'Galerie', 'Passage', 'Maison', 'Boulevard'],
+    elixir_honeycomb: ['Relay Spire', 'Hive', 'Conduit', 'Nexus', 'Node'],
+    functional_observatory: ['Observatory', 'Astrolabe', 'Academy', 'Theorem Hall', 'Sanctum'],
+    zig_atelier: ['Atelier', 'Machinery Hall', 'Precision Works', 'Gantry', 'Foundry'],
+    science_observatory: ['Dome', 'Observatory', 'Institute', 'Amphitheater', 'Lab'],
+    data_vault: ['Rotunda', 'Ledger Vault', 'Archive', 'Citadel', 'Treasury'],
+    web3_citadel: ['Obsidian Spire', 'Citadel', 'Monolith', 'Sanctum', 'Vault'],
+    silicon_fab: ['Cleanroom', 'Fab', 'Compute Block', 'Matrix Hall', 'Array'],
+    game_arcade: ['Stage', 'Arcade', 'Kinetic Hall', 'Studio', 'Arena'],
   };
 
   const categoryPrefixes: Record<CommitCategory, string[]> = {
@@ -138,6 +150,18 @@ export function computeCityName(login: string, primaryStyleId: StyleId): {
     web_canal: 'Canals',
     devops_port: 'Harbor',
     polyglot_library: 'Avenue',
+    csharp_crystal: 'Galleria',
+    kotlin_prism: 'Terrace',
+    flutter_wing: 'Reach',
+    php_arcade: 'Arcade',
+    elixir_honeycomb: 'Spire',
+    functional_observatory: 'Observatory',
+    zig_atelier: 'Works',
+    science_observatory: 'Campus',
+    data_vault: 'Rotunda',
+    web3_citadel: 'Bastion',
+    silicon_fab: 'Siliconia',
+    game_arcade: 'Playfield',
   };
 
   const styleMeta = ARCHITECTURAL_STYLES[primaryStyleId];
