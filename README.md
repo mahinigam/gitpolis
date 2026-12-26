@@ -2,6 +2,16 @@
 
 ![GitPolis logo](./public/favicon.png)
 
+<p align="center">
+  <a href="https://gitpolis-tau.vercel.app">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/gitpolis-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="./assets/gitpolis-light.svg" />
+      <img alt="gitpolis — adaptive editorial SVG plate" src="./assets/gitpolis-light.svg" width="100%" />
+    </picture>
+  </a>
+</p>
+
 GitPolis turns any public GitHub profile into an interactive, procedural 3D metropolis. Repositories become municipal districts, programming languages dictate architectural design languages, commit histories extrude individual skyscrapers, and commit velocity drives real-time city weather and lighting.
 
 The project is deterministic: the same profile and timestamp consistently produce the identical procedural city layout.
