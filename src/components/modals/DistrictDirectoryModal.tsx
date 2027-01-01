@@ -109,15 +109,15 @@ export const DistrictDirectoryModal: React.FC<DistrictDirectoryModalProps> = ({
         {/* Header */}
         <div className={`flex items-center justify-between border-b px-5 py-4 ${divider}`}>
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-sm">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#ffca80]/30 bg-[#ffca80]/12 text-[#ffca80]">
               <Building2 className="h-5 w-5" />
             </div>
             <div>
               <h2 className="font-display text-lg font-bold leading-tight">
-                Municipal Cadastre & District Directory
+                District directory
               </h2>
               <p className={`text-xs ${subtle}`}>
-                {blueprint.districts.length} active repository districts cataloged for @{blueprint.profile.login}
+                {blueprint.districts.length} districts cataloged for @{blueprint.profile.login}
               </p>
             </div>
           </div>

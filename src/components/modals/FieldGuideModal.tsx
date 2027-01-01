@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { X, BookOpen, Search, Layers, Cpu, Sparkles, Keyboard } from 'lucide-react';
+import { X, BookOpen, Search, Layers, Cpu, Compass, Keyboard } from 'lucide-react';
 import { ARCHITECTURAL_STYLES } from '../../domain/city/styles';
 import { FRAMEWORK_SIGNATURES } from '../../domain/city/frameworks';
 import { CITY_BIOMES } from '../../domain/city/biomes';
@@ -115,15 +115,15 @@ export const FieldGuideModal: React.FC<FieldGuideModalProps> = ({
         {/* Header */}
         <div className={`flex items-center justify-between border-b px-5 py-4 ${divider}`}>
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-sky-600 text-white shadow-sm">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#ffca80]/30 bg-[#ffca80]/12 text-[#ffca80]">
               <BookOpen className="h-5 w-5" />
             </div>
             <div>
               <h2 className="font-display text-lg font-bold leading-tight">
-                GitPolis Architectural Field Guide
+                Architectural Field Guide
               </h2>
               <p className={`text-xs ${subtle}`}>
-                24 Language Movements · 22 Framework Rooftop Signatures · 4 Island Biomes
+                24 language movements · 22 framework rooftops · 4 island biomes
               </p>
             </div>
           </div>
@@ -145,11 +145,11 @@ export const FieldGuideModal: React.FC<FieldGuideModalProps> = ({
               onClick={() => setTab('languages')}
               className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
                 tab === 'languages'
-                  ? 'border-amber-500/60 bg-amber-500/20 text-amber-900 dark:text-amber-200'
+                  ? 'border-[#ffca80]/55 bg-[#ffca80]/15 text-[#ffca80]'
                   : `border-transparent ${subtle} ${hoverBg}`
               }`}
             >
-              <Layers className="h-3.5 w-3.5 text-amber-500" />
+              <Layers className="h-3.5 w-3.5 text-[#ffca80]" />
               Languages (24)
             </button>
             <button
@@ -157,11 +157,11 @@ export const FieldGuideModal: React.FC<FieldGuideModalProps> = ({
               onClick={() => setTab('frameworks')}
               className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
                 tab === 'frameworks'
-                  ? 'border-amber-500/60 bg-amber-500/20 text-amber-900 dark:text-amber-200'
+                  ? 'border-[#ffca80]/55 bg-[#ffca80]/15 text-[#ffca80]'
                   : `border-transparent ${subtle} ${hoverBg}`
               }`}
             >
-              <Cpu className="h-3.5 w-3.5 text-sky-500" />
+              <Cpu className="h-3.5 w-3.5 text-[#96caff]" />
               Frameworks (22)
             </button>
             <button
@@ -169,23 +169,23 @@ export const FieldGuideModal: React.FC<FieldGuideModalProps> = ({
               onClick={() => setTab('props')}
               className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
                 tab === 'props'
-                  ? 'border-amber-500/60 bg-amber-500/20 text-amber-900 dark:text-amber-200'
+                  ? 'border-[#ffca80]/55 bg-[#ffca80]/15 text-[#ffca80]'
                   : `border-transparent ${subtle} ${hoverBg}`
               }`}
             >
-              <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
-              City DNA & Biomes
+              <Compass className="h-3.5 w-3.5 text-[#85ebcf]" />
+              Landmarks & biomes
             </button>
             <button
               type="button"
               onClick={() => setTab('shortcuts')}
               className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
                 tab === 'shortcuts'
-                  ? 'border-amber-500/60 bg-amber-500/20 text-amber-900 dark:text-amber-200'
+                  ? 'border-[#ffca80]/55 bg-[#ffca80]/15 text-[#ffca80]'
                   : `border-transparent ${subtle} ${hoverBg}`
               }`}
             >
-              <Keyboard className="h-3.5 w-3.5 text-indigo-500" />
+              <Keyboard className="h-3.5 w-3.5 text-[#ff9680]" />
               Shortcuts
             </button>
           </div>

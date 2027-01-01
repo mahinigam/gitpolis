@@ -12,7 +12,6 @@ import {
   ArrowLeft,
   History,
   Stamp,
-  Sparkles,
   ArrowRight,
   ArrowUpRight,
   Bird,
@@ -425,7 +424,7 @@ export function Atlas(p: Props) {
           )}
           {book.pick && (
             <button className="gp-try" onClick={() => visit(book.pick!.district.id)}>
-              <Sparkles /> {book.history.length ? 'Next stop' : 'Take me somewhere'} <ArrowRight />
+              <Compass /> {book.history.length ? 'Next stop' : 'Take me somewhere'} <ArrowRight />
             </button>
           )}
         </section>

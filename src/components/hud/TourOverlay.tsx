@@ -36,9 +36,9 @@ const RIDE_LABELS: Record<Exclude<RideTarget, 'none'>, string> = {
   train: 'Canal express',
   citizen: 'Follow a citizen',
   delivery: 'Delivery run',
-  canal_boat: 'Canal Water Taxi',
-  sailboat: 'Harbor Sailboat',
-  seabird: 'Soaring Seabird',
+  canal_boat: 'Night ferry',
+  sailboat: 'Harbor cruise',
+  seabird: 'Above the rooftops',
 };
 
 function fmtCompact(n: number): string {
@@ -79,7 +79,7 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
 
   return (
     <div className="pointer-events-none fixed top-[74px] sm:top-[92px] left-1/2 z-20 flex w-full max-w-xl -translate-x-1/2 flex-col items-center gap-2 px-4">
-      {/* Mayor's Guided Tour Card */}
+      {/* Guided Tour Card */}
       {activeStop && tourIndex !== null && (
         <div
           className={`${panelClass} pointer-events-auto w-full rounded-3xl px-4 py-3 shadow-2xl`}
@@ -87,7 +87,7 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 overflow-hidden">
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/20 px-2 py-0.5 font-mono-code text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
+                <span className="inline-flex items-center gap-1 rounded-md bg-[#85ebcf]/15 px-2 py-0.5 font-mono-code text-[10px] font-bold text-[#85ebcf]">
                   <Navigation className="h-3 w-3" />
                   STOP {tourIndex + 1} / {tourStops.length}
                 </span>
@@ -138,7 +138,7 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
               <button
                 type="button"
                 onClick={tourIndex === tourStops.length - 1 ? onExitTour : onNextStop}
-                className="flex items-center gap-1 rounded-xl bg-amber-600 px-3 py-1 text-xs font-bold text-white transition hover:bg-amber-500 cursor-pointer whitespace-nowrap"
+                className="flex items-center gap-1 rounded-xl bg-[#ffca80] px-3 py-1 text-xs font-bold text-[#0a1629] transition hover:bg-[#ffda9e] cursor-pointer whitespace-nowrap"
               >
                 {tourIndex === tourStops.length - 1 ? 'Finish Tour' : 'Next Stop'}
                 {tourIndex < tourStops.length - 1 && <ChevronRight className="h-3.5 w-3.5" />}
@@ -166,21 +166,21 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
         </div>
       )}
 
-      {/* Twin Islands Comparison Banner */}
+      {/* City Comparison Banner */}
       {comparisonBlueprint && !activeStop && (
         <div
           className={`${panelClass} pointer-events-auto flex items-center justify-between gap-4 rounded-2xl px-4 py-2 shadow-xl`}
         >
           <div className="flex items-center gap-2.5 text-xs min-w-0">
-            <GitCompareArrows className="h-4 w-4 text-sky-500 shrink-0" />
+            <GitCompareArrows className="h-4 w-4 text-[#96caff] shrink-0" />
             <div className="min-w-0 overflow-hidden">
               <div className="flex items-center gap-1.5 font-display font-bold whitespace-nowrap">
                 <span>@{blueprint.profile.login}</span>
-                <span className="text-amber-500">⇄</span>
+                <span className="text-[#ffca80]">⇄</span>
                 <button
                   type="button"
                   onClick={onFocusComparisonIsland}
-                  className="text-sky-600 dark:text-sky-300 hover:underline cursor-pointer"
+                  className="text-[#96caff] hover:underline cursor-pointer"
                 >
                   @{comparisonBlueprint.profile.login}
                 </button>
@@ -189,13 +189,13 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
                 className={`mt-0.5 flex items-center gap-2 font-mono-code text-[10.5px] whitespace-nowrap ${subtle}`}
               >
                 <span className="inline-flex items-center gap-0.5">
-                  <Star className="h-3 w-3 text-amber-500" />
+                  <Star className="h-3 w-3 text-[#ffca80]" />
                   {fmtCompact(blueprint.stats.totalStars)} vs{' '}
                   {fmtCompact(comparisonBlueprint.stats.totalStars)}
                 </span>
                 <span>·</span>
                 <span className="inline-flex items-center gap-0.5">
-                  <Code2 className="h-3 w-3 text-indigo-500" />
+                  <Code2 className="h-3 w-3 text-[#85ebcf]" />
                   {fmtCompact(blueprint.stats.totalEstimatedLOC)} vs{' '}
                   {fmtCompact(comparisonBlueprint.stats.totalEstimatedLOC)} LOC
                 </span>
@@ -212,9 +212,9 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
           <button
             type="button"
             onClick={onExitCompare}
-            className="shrink-0 rounded-xl bg-slate-900/10 dark:bg-white/12 px-2.5 py-1.5 text-[11px] font-bold hover:bg-rose-500/20 hover:text-rose-600 dark:hover:text-rose-300 cursor-pointer whitespace-nowrap"
+            className="shrink-0 rounded-xl bg-white/10 px-2.5 py-1.5 text-[11px] font-bold hover:bg-[#ff9680]/20 hover:text-[#ff9680] cursor-pointer whitespace-nowrap"
           >
-            Close Twin
+            Close comparison
           </button>
         </div>
       )}

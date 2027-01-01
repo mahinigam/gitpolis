@@ -4,7 +4,7 @@
   --brass: #ffca80;
   --mist: #c1cedf;
   --line: #cbd9eb2b;
-  --serif: Georgia, 'Times New Roman', serif;
+  --serif: var(--font-serif, 'Fraunces', Georgia, 'Times New Roman', serif);
   --gutter: clamp(24px, 4.4vw, 80px);
   color: var(--paper);
   background: linear-gradient(145deg, #09142a, #263c56);

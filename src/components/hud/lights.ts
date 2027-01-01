@@ -1,7 +1,7 @@
-import { MoonStar, Sunrise, Sunset, WandSparkles } from 'lucide-react';
+import { Compass, MoonStar, Sunrise, Sunset } from 'lucide-react';
 
 export const lights = [
-  { label: 'Auto', hour: null, icon: WandSparkles },
+  { label: 'Auto', hour: null, icon: Compass },
   { label: 'Morning', hour: 8.2, icon: Sunrise },
   { label: 'Sunset', hour: 18.45, icon: Sunset },
   { label: 'Night', hour: 22, icon: MoonStar },

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, GitCompareArrows, Search, Sparkles } from 'lucide-react';
+import { X, GitCompareArrows, Search, Compass } from 'lucide-react';
 import type { CityBlueprint } from '../../domain/city/types';
 import { QUICK_TRY_USERNAMES } from '../../data/showcaseProfiles';
 
@@ -60,13 +60,13 @@ export const CompareModal: React.FC<CompareModalProps> = ({
       >
         <div className={`flex items-center justify-between border-b px-5 py-4 ${divider}`}>
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#96caff]/30 bg-[#96caff]/12 text-[#96caff]">
               <GitCompareArrows className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="font-display text-base font-bold">Twin Islands Comparison</h2>
+              <h2 className="font-display text-base font-bold">Compare cities</h2>
               <p className={`text-xs ${subtle}`}>
-                Bridge @{primaryBlueprint.profile.login} to a second metropolis across the strait
+                Bridge @{primaryBlueprint.profile.login} to a second island across the strait
               </p>
             </div>
           </div>
@@ -99,9 +99,9 @@ export const CompareModal: React.FC<CompareModalProps> = ({
             <button
               type="submit"
               disabled={isLoading || !username.trim()}
-              className="rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-sky-500 disabled:opacity-45 cursor-pointer whitespace-nowrap"
+              className="rounded-xl bg-[#ffca80] px-4 py-2 text-xs font-bold text-[#0a1629] transition hover:bg-[#ffda9e] disabled:opacity-45 cursor-pointer whitespace-nowrap"
             >
-              {isLoading ? 'Bridging…' : 'Build Bridge'}
+              {isLoading ? 'Bridging…' : 'Build bridge'}
             </button>
           </form>
 
@@ -110,8 +110,8 @@ export const CompareModal: React.FC<CompareModalProps> = ({
             <div className="flex items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-1.5 text-xs font-bold">
-                  <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-                  Instant Offline Twin Island
+                  <Compass className="h-3.5 w-3.5 text-[#ffca80]" />
+                  Sample island nearby
                 </div>
                 <p className={`mt-0.5 text-[11px] ${subtle}`}>
                   Pair with bundled <span className="font-mono-code font-bold">@{otherShowcase}</span>{' '}
@@ -124,7 +124,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                   onCompareShowcase(otherShowcase);
                   onClose();
                 }}
-                className="rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-500 cursor-pointer whitespace-nowrap"
+                className="rounded-xl bg-[#fff4d9] px-3 py-1.5 text-xs font-bold text-[#0a1629] hover:bg-[#ffca80] cursor-pointer whitespace-nowrap"
               >
                 Bridge @{otherShowcase}
               </button>
@@ -165,9 +165,9 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                   onClearCompare();
                   onClose();
                 }}
-                className="rounded-xl bg-rose-500/15 px-3 py-1.5 text-xs font-bold text-rose-600 dark:text-rose-300 hover:bg-rose-500/25 cursor-pointer whitespace-nowrap"
+                className="rounded-xl bg-[#ff9680]/15 px-3 py-1.5 text-xs font-bold text-[#ff9680] hover:bg-[#ff9680]/25 cursor-pointer whitespace-nowrap"
               >
-                Remove Twin Island
+                Remove comparison
               </button>
             </div>
           )}

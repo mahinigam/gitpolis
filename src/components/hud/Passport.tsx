@@ -1,5 +1,5 @@
 import type { PassportState } from '../../app/hooks/usePassport';
-import { ArrowRight, Compass, Route, Sparkles, Stamp, TowerControl } from 'lucide-react';
+import { ArrowRight, Compass, Route, MapPin, Stamp, TowerControl } from 'lucide-react';
 import type { CityBlueprint, DistrictBlueprint, SelectionState } from '../../domain/city/types';
 import type { CityConnections } from '../../domain/city/connections';
 
@@ -82,7 +82,7 @@ export function Passport({
       {pick && (
         <>
           <h3>
-            <Sparkles size={14} /> {history.length ? 'Your next stop' : 'Start here'}
+            <MapPin size={14} /> {history.length ? 'Your next stop' : 'Start here'}
           </h3>
           <button className="gp-option gp-pick" onClick={() => visit(pick.district.id)}>
             <Seal district={pick.district} />

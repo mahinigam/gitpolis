@@ -10,7 +10,6 @@ import {
   Building2,
   ArrowLeft,
   Calendar,
-  Sparkles,
   Code2,
   Landmark,
   Users,
@@ -318,8 +317,8 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
 
           <div className={`rounded-2xl p-3.5 ${cardBg}`}>
             <div className="flex items-center gap-1.5 text-xs font-bold">
-              <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-              Live City Climate: {blueprint.climate.label}
+              <Compass className="h-3.5 w-3.5 text-[#ffca80]" />
+              City climate: {blueprint.climate.label}
             </div>
             <p className={`mt-1.5 text-[11.5px] leading-relaxed ${subtle}`}>
               {blueprint.climate.description}

@@ -1,0 +1,640 @@
+/* Open passport spread landing screen (Harbor) */
+
+.pp-desk {
+  --pp-paper: #faf2e2;
+  --pp-paper-deep: #f1e5cd;
+  --pp-ink: #122138;
+  --pp-muted: #4b5a70;
+  --pp-rule: #d8c8a9;
+  --pp-teal: #176d60;
+  --pp-vermilion: #b54834;
+  --pp-brass: #b87e24;
+  --pp-cover: #152642;
+
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(14px, 2.6vh, 28px) clamp(16px, 3.6vw, 48px);
+  overflow: auto;
+  pointer-events: auto;
+}
+
+.pp-desk header {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--paper);
+  text-shadow: 0 2px 14px rgba(6, 13, 26, 0.75);
+}
+
+.pp-desk header .gp-info {
+  background: rgba(10, 22, 41, 0.62);
+  border: 1px solid rgba(255, 244, 217, 0.24);
+  color: #fff8eb;
+  border-radius: 999px;
+  padding: 0 15px;
+  min-height: 40px;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.pp-desk header .gp-info:hover {
+  background: rgba(21, 38, 66, 0.9);
+  border-color: rgba(255, 202, 128, 0.65);
+}
+
+.pp-desk header .gp-icon {
+  min-height: 40px;
+  width: 40px;
+  border-radius: 999px;
+  background: rgba(10, 22, 41, 0.62);
+  border: 1px solid rgba(255, 244, 217, 0.24);
+  color: #fff8eb;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.pp-desk header .gp-icon:hover {
+  background: rgba(21, 38, 66, 0.9);
+  border-color: rgba(255, 202, 128, 0.65);
+}
+
+.pp-stage {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(14px, 2.6vh, 26px) 0;
+}
+
+/* Leather-bound open passport booklet */
+.pp-booklet {
+  position: relative;
+  width: min(1020px, 100%);
+  border-radius: 22px;
+  border: 8px solid #162844;
+  background: transparent;
+  outline: 1px solid rgba(255, 202, 128, 0.3);
+  outline-offset: -1px;
+  box-shadow:
+    0 32px 72px -18px rgba(3, 10, 22, 0.78),
+    0 0 0 100vmax rgba(7, 15, 30, 0.56);
+}
+
+/* Subtle stacked page edge thickness */
+.pp-spread {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+  border-radius: 15px;
+  overflow: hidden;
+  min-height: clamp(460px, 64vh, 590px);
+}
+
+/* Center binding crease */
+.pp-spread::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(53% - 18px);
+  width: 36px;
+  background: linear-gradient(
+    90deg,
+    rgba(18, 33, 56, 0) 0%,
+    rgba(18, 33, 56, 0.08) 38%,
+    rgba(18, 33, 56, 0.16) 50%,
+    rgba(18, 33, 56, 0.06) 62%,
+    rgba(18, 33, 56, 0) 100%
+  );
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Subtle stitching dots down the center spine */
+.pp-spine {
+  position: absolute;
+  top: 16px;
+  bottom: 16px;
+  left: 53%;
+  width: 1px;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(18, 33, 56, 0.22) 0 4px,
+    transparent 4px 10px
+  );
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* LEFT PAGE — Holder / Entry Form */
+.pp-left {
+  position: relative;
+  background: var(--pp-paper);
+  color: var(--pp-ink);
+  padding: clamp(22px, 3vw, 34px) clamp(22px, 3.2vw, 38px) clamp(18px, 2.2vw, 24px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+/* Guilloché security contour watermark */
+.pp-guilloche {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--pp-teal);
+  opacity: 0.065;
+  pointer-events: none;
+}
+
+.pp-page-head {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--pp-rule);
+}
+
+.pp-doc-code {
+  font: 600 10.5px/1.3 var(--font-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--pp-teal);
+}
+
+.pp-doc-num {
+  font: 600 10.5px/1.3 var(--font-mono);
+  letter-spacing: 0.12em;
+  color: var(--pp-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-identity {
+  position: relative;
+  z-index: 1;
+  margin: clamp(16px, 2.4vh, 26px) 0 clamp(14px, 2vh, 22px);
+}
+
+.pp-identity h1 {
+  font: 500 clamp(34px, 4.1vw, 52px)/1.01 var(--serif);
+  letter-spacing: -0.04em;
+  color: var(--pp-ink);
+  margin: 0 0 10px;
+}
+
+.pp-identity p {
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--pp-muted);
+  max-width: 38ch;
+  margin: 0;
+}
+
+/* Stamp watermark on the entry page */
+.pp-stamp-mark {
+  position: absolute;
+  top: 24px;
+  right: 18px;
+  width: 74px;
+  height: 74px;
+  color: var(--pp-vermilion);
+  opacity: 0.2;
+  transform: rotate(-11deg);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Structured passport data fields */
+.pp-fields {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pp-field-label {
+  font: 600 10px/1.2 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--pp-muted);
+}
+
+.pp-left .gp-search {
+  background: #fffdf7;
+  color: var(--pp-ink);
+  border: 1.5px solid #c9b58e;
+  border-radius: 10px;
+  padding: 4px 4px 4px 12px;
+  gap: 8px;
+  box-shadow: inset 0 1px 2px rgba(18, 33, 56, 0.05);
+}
+
+.pp-left .gp-search:focus-within {
+  outline: 2px solid var(--pp-teal);
+  outline-offset: 2px;
+  border-color: var(--pp-teal);
+}
+
+.pp-left .gp-search > svg {
+  color: var(--pp-muted);
+  width: 17px;
+  height: 17px;
+}
+
+.pp-left .gp-search input {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 2.3;
+  color: var(--pp-ink);
+}
+
+.pp-left .gp-search input::placeholder {
+  color: #6b7688;
+  font-family: var(--font-sans);
+}
+
+.pp-left .gp-primary {
+  background: var(--pp-cover);
+  color: #fff8eb;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, transform 0.16s ease;
+}
+
+.pp-left .gp-primary:hover {
+  background: var(--pp-teal);
+  transform: translateY(-1px);
+}
+
+.pp-left .gp-primary svg {
+  width: 15px;
+  height: 15px;
+}
+
+.pp-left form p[role='alert'] {
+  color: var(--pp-vermilion);
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 6px;
+}
+
+.pp-meta-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+  padding-top: 10px;
+  border-top: 1px dashed var(--pp-rule);
+}
+
+.pp-sample-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--pp-teal);
+  background: transparent;
+  padding: 4px 0;
+  min-height: 36px;
+  transition: color 0.16s ease, transform 0.16s ease;
+}
+
+.pp-sample-link:hover {
+  color: var(--pp-vermilion);
+}
+
+.pp-sample-link svg {
+  width: 15px;
+  height: 15px;
+  transition: transform 0.16s ease;
+}
+
+.pp-sample-link:hover svg:last-child {
+  transform: translate(2px, -2px);
+}
+
+/* Light-time stamp strip inside the passport */
+.pp-light-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--pp-rule);
+}
+
+.pp-light-row .gp-lights {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.pp-light-row .gp-lights button {
+  min-height: 34px;
+  min-width: 34px;
+  padding: 0 10px;
+  gap: 6px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pp-muted);
+  border: 1px solid var(--pp-rule);
+  background: #f6ecda;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.pp-light-row .gp-lights button:hover {
+  color: var(--pp-ink);
+  border-color: var(--pp-brass);
+  background: #fff9ec;
+}
+
+.pp-light-row .gp-lights button[aria-pressed='true'] {
+  background: var(--pp-ink);
+  color: #fff8eb;
+  border-color: var(--pp-ink);
+}
+
+.pp-light-row .gp-lights button[aria-pressed='true'] svg {
+  color: #ffca80;
+}
+
+/* Machine-Readable Zone (MRZ) footer */
+.pp-mrz {
+  position: relative;
+  z-index: 1;
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--pp-rule);
+  font: 500 10px/1.55 var(--font-mono);
+  letter-spacing: 0.11em;
+  color: #5b687c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  user-select: none;
+}
+
+/* RIGHT PAGE — Live 3D Visa / Destination Window */
+.pp-right {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(22px, 3vw, 34px) clamp(20px, 2.8vw, 34px) clamp(18px, 2.2vw, 24px);
+  background: transparent;
+  color: var(--pp-ink);
+}
+
+/* Top & bottom bands paint cream via the window cutout shadow */
+.pp-right-head {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--pp-rule);
+}
+
+/* Transparent cutout revealing the live Three.js city behind the passport */
+.pp-window {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 220px;
+  margin: 16px 0 14px;
+  border-radius: 12px;
+  background: transparent;
+  border: 2px solid #c9b58e;
+  /* Cuts a real transparent hole out of the cream right page at 60fps */
+  box-shadow:
+    0 0 0 999px var(--pp-paper),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35),
+    inset 0 10px 28px rgba(6, 15, 30, 0.28);
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 12px 14px;
+  transition: border-color 0.18s ease;
+}
+
+.pp-window:hover,
+.pp-window:focus-visible {
+  border-color: var(--pp-teal);
+}
+
+.pp-window-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(10, 22, 41, 0.82);
+  border: 1px solid rgba(255, 244, 217, 0.28);
+  color: #fff8eb;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background-color 0.16s ease, transform 0.16s ease;
+}
+
+.pp-window:hover .pp-window-caption {
+  background: var(--pp-teal);
+  transform: translateY(-1px);
+}
+
+.pp-window-caption svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Postage / visa airship stamp tucked in upper-right corner of the frame */
+.pp-air-stamp {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 78px;
+  padding: 4px;
+  background: rgba(250, 242, 226, 0.94);
+  border: 1px dashed #b59e74;
+  border-radius: 6px;
+  box-shadow: 0 6px 16px rgba(6, 15, 30, 0.28);
+  transform: rotate(5deg);
+  transition: transform 0.22s cubic-bezier(0.2, 0.95, 0.3, 1.18);
+  pointer-events: none;
+}
+
+.pp-window:hover .pp-air-stamp {
+  transform: rotate(-3deg) scale(1.06);
+}
+
+.pp-air-stamp svg.gp-airship {
+  width: 100%;
+  height: auto;
+  animation: none;
+}
+
+.pp-right-foot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--pp-rule);
+  font: 500 10.5px/1.4 var(--font-mono);
+  letter-spacing: 0.08em;
+  color: var(--pp-muted);
+}
+
+.pp-right-foot strong {
+  color: var(--pp-ink);
+  font-weight: 700;
+}
+
+.pp-status {
+  position: relative;
+  z-index: 2;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--pp-vermilion);
+  font-weight: 600;
+}
+
+/* Bottom subtle desk footer */
+.pp-desk-foot {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 500 11px/1.4 var(--font-mono);
+  letter-spacing: 0.1em;
+  color: rgba(255, 244, 217, 0.68);
+  text-shadow: 0 1px 10px rgba(6, 13, 26, 0.8);
+}
+
+/* How-it-works popover sheet */
+.pp-desk .gp-about {
+  position: fixed;
+  right: clamp(16px, 3.6vw, 48px);
+  top: 72px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 22px;
+  z-index: 30;
+}
+
+/* Single-page vertical passport on tablets & phones */
+@media (max-width: 820px) {
+  .pp-desk {
+    padding: 12px 12px max(14px, env(safe-area-inset-bottom));
+    justify-content: flex-start;
+  }
+
+  .pp-stage {
+    align-items: flex-start;
+    padding: 12px 0;
+  }
+
+  .pp-spread {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .pp-spread::after,
+  .pp-spine {
+    display: none;
+  }
+
+  .pp-right {
+    order: -1;
+    padding: 14px 16px 12px;
+  }
+
+  .pp-window {
+    min-height: 170px;
+    margin: 10px 0 8px;
+  }
+
+  .pp-air-stamp {
+    width: 62px;
+  }
+
+  .pp-left {
+    padding: 16px;
+    border-top: 1px dashed var(--pp-rule);
+  }
+
+  .pp-stamp-mark {
+    width: 64px;
+    height: 64px;
+    top: 44px;
+    right: 12px;
+  }
+
+  .pp-identity {
+    margin: 12px 0 14px;
+  }
+
+  .pp-identity h1 {
+    font-size: clamp(28px, 8vw, 38px);
+  }
+
+  .pp-mrz,
+  .pp-desk-foot {
+    display: none;
+  }
+}
+
+@media (max-width: 440px) {
+  .pp-left .gp-search {
+    flex-wrap: wrap;
+    padding: 6px;
+  }
+
+  .pp-left .gp-primary {
+    width: 100%;
+    justify-content: center;
+  }
+}

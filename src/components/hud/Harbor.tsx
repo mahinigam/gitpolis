@@ -61,7 +61,7 @@ export function ProfileForm({
       }}
     >
       <div className="gp-search">
-        <Github size={21} />
+        <Github size={20} />
         <input
           aria-label="GitHub username"
           autoCapitalize="none"
@@ -76,11 +76,79 @@ export function ProfileForm({
           }}
         />
         <button className="gp-primary" type="submit">
-          Build city <ArrowRight />
+          Enter city <ArrowRight />
         </button>
       </div>
       {invalid && <p role="alert">Enter a GitHub username or profile URL.</p>}
     </form>
+  );
+}
+
+function GuillocheWatermark() {
+  return (
+    <svg className="pp-guilloche" viewBox="0 0 420 520" preserveAspectRatio="none" aria-hidden="true">
+      <g fill="none" stroke="currentColor" strokeWidth="0.9">
+        <path d="M-20 420 C 90 360, 180 480, 440 390" />
+        <path d="M-20 440 C 95 380, 185 500, 440 410" />
+        <path d="M-20 460 C 100 400, 190 520, 440 430" />
+        <circle cx="360" cy="110" r="140" />
+        <circle cx="360" cy="110" r="126" strokeDasharray="3 4" />
+        <circle cx="360" cy="110" r="112" />
+        <circle cx="60" cy="480" r="150" />
+        <circle cx="60" cy="480" r="134" strokeDasharray="2 5" />
+      </g>
+    </svg>
+  );
+}
+
+function EntryStamp() {
+  return (
+    <svg className="pp-stamp-mark" viewBox="0 0 96 96" aria-hidden="true">
+      <circle cx="48" cy="48" r="42" fill="none" stroke="currentColor" strokeWidth="2.4" />
+      <circle
+        cx="48"
+        cy="48"
+        r="35"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeDasharray="4 3"
+      />
+      <text
+        x="48"
+        y="36"
+        fontSize="8.5"
+        fontWeight="700"
+        letterSpacing="1.6"
+        textAnchor="middle"
+        fill="currentColor"
+      >
+        GITPOLIS
+      </text>
+      <path d="M22 48h52" stroke="currentColor" strokeWidth="1.2" />
+      <text
+        x="48"
+        y="61"
+        fontSize="9"
+        fontWeight="700"
+        letterSpacing="1.4"
+        textAnchor="middle"
+        fill="currentColor"
+      >
+        ADMITTED
+      </text>
+      <text
+        x="48"
+        y="72"
+        fontSize="7"
+        fontWeight="600"
+        letterSpacing="1.2"
+        textAnchor="middle"
+        fill="currentColor"
+      >
+        HARBOR PORT
+      </text>
+    </svg>
   );
 }
 
@@ -105,68 +173,123 @@ export function Harbor({
 }) {
   const [info, setInfo] = useState(false);
   return (
-    <main className="gp-harbor">
+    <main className="pp-desk">
       <header>
         <Wordmark />
         <div className="gp-row">
           <button className="gp-info" onClick={() => setInfo(!info)} aria-expanded={info}>
-            <Info /> How it works
+            <Info size={16} /> How it works
           </button>
           {!unavailable && !pending && <SoundButton enabled={audio} toggle={onAudio} />}
         </div>
       </header>
-      <button
-        className="gp-skyship"
-        title="Fly to Atelier Bay"
-        aria-label="Fly to Atelier Bay"
-        onClick={onExplore}
-      >
-        <Airship />
-        <span>Fly to Atelier Bay ↗</span>
-      </button>
-      <section className="gp-welcome">
-        <div className="gp-overline">
-          <span /> A city built from GitHub
-        </div>
-        <h1>
-          Your code,
-          <br />
-          <em>
-            a living city.
-            <svg viewBox="0 0 250 22" aria-hidden="true">
-              <path
-                d="M4 18Q110 -3 244 7Q163 6 113 18"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-            </svg>
-          </em>
-        </h1>
-        <p>
-          Turn a GitHub profile into a 3D island. Wander the streets, ride the night ferry and
-          collect your favorite places.
-        </p>
-        <ProfileForm onBuild={onBuild} />
-        <button className="gp-sample" onClick={onExplore}>
-          <Compass /> Explore the sample city <ArrowUpRight />
-        </button>
-        {unavailable && (
-          <p role="status">
-            3D is unavailable. Explore the city through its map and project guide.
-          </p>
-        )}
-      </section>
-      <footer>
-        <span>Atelier Bay &nbsp; / &nbsp; Sample city</span>
-        {!unavailable && (
-          <div className="gp-home-lights">
-            <strong>Try the sky</strong>
-            <SkyPicker value={light} choose={chooseLight} />
+
+      <div className="pp-stage">
+        <div className="pp-booklet">
+          <div className="pp-spread">
+            <span className="pp-spine" aria-hidden="true" />
+
+            {/* Left page: bearer entry form */}
+            <section className="pp-left" aria-label="Passport entry">
+              <GuillocheWatermark />
+              <EntryStamp />
+
+              <div className="pp-page-head">
+                <span className="pp-doc-code">Passport · Atlas Entry</span>
+                <span className="pp-doc-num">NO. GP-001</span>
+              </div>
+
+              <div className="pp-identity">
+                <h1>Your code, a living city.</h1>
+                <p>
+                  Enter any GitHub profile to turn its repositories into a 3D island you can wander,
+                  ferry across, and stamp.
+                </p>
+              </div>
+
+              <div className="pp-fields">
+                <div className="pp-field">
+                  <span className="pp-field-label">Bearer / GitHub username</span>
+                  <ProfileForm onBuild={onBuild} />
+                </div>
+
+                <div className="pp-meta-row">
+                  <div className="pp-field">
+                    <span className="pp-field-label">Sample port</span>
+                    <button className="pp-sample-link" onClick={onExplore}>
+                      <Compass /> Atelier Bay <ArrowUpRight />
+                    </button>
+                  </div>
+                  <div className="pp-field">
+                    <span className="pp-field-label">Sign-in</span>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: '#122138' }}>
+                      None required
+                    </span>
+                  </div>
+                </div>
+
+                {!unavailable && (
+                  <div className="pp-light-row">
+                    <span className="pp-field-label">Arrival light</span>
+                    <SkyPicker value={light} choose={chooseLight} />
+                  </div>
+                )}
+
+                {unavailable && (
+                  <p className="pp-status" role="status">
+                    3D is unavailable. Explore Atelier Bay through its map and project guide.
+                  </p>
+                )}
+              </div>
+
+              <div className="pp-mrz" aria-hidden="true">
+                P&lt;GITPOLIS&lt;&lt;TRAVELER&lt;ATLAS&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;
+                <br />
+                GP001&lt;&lt;&lt;&lt;&lt;&lt;GITHUB&lt;ISLAND&lt;ENTRY&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;
+              </div>
+            </section>
+
+            {/* Right page: destination window showing live 3D island */}
+            <section className="pp-right" aria-label="Sample city window">
+              <div className="pp-right-head">
+                <span className="pp-doc-code">Visa · Live Preview</span>
+                <span className="pp-doc-num">PORT: ATELIER BAY</span>
+              </div>
+
+              <button
+                type="button"
+                className="pp-window"
+                onClick={onExplore}
+                aria-label="Explore Atelier Bay sample city"
+              >
+                <span className="pp-air-stamp" aria-hidden="true">
+                  <Airship />
+                </span>
+                <span className="pp-window-caption">
+                  <Compass /> Enter Atelier Bay <ArrowUpRight />
+                </span>
+              </button>
+
+              <div className="pp-right-foot">
+                <span>
+                  DISTRICTS <strong>14</strong>
+                </span>
+                <span>
+                  BUILDINGS <strong>93</strong>
+                </span>
+                <span>
+                  ENTRY <strong>OPEN</strong>
+                </span>
+              </div>
+            </section>
           </div>
-        )}
+        </div>
+      </div>
+
+      <footer className="pp-desk-foot">
+        <span>GitPolis · Public GitHub profiles become living harbor islands</span>
       </footer>
+
       {info && (
         <aside className="gp-about gp-surface">
           <button

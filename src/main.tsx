@@ -5,6 +5,7 @@ import { SpeedInsights } from '@vercel/speed-insights/react';
 import './styles/index.css';
 import './styles/atlas.css';
 import './styles/voyage.css';
+import './styles/passport-home.css';
 import App from './app/App';
 
 const analyticsEnabled =
