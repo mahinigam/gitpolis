@@ -5,7 +5,11 @@
 
 <p align="center">
   <a href="https://gitpolis-tau.vercel.app">
-    <img alt="GitPolis harbor island illustration" src="./public/gitpolis-social-card.png" width="100%" />
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/gitpolis-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="./assets/gitpolis-light.svg" />
+      <img alt="GitPolis Procedural Harbor Island Blueprint" src="./assets/gitpolis-light.svg" width="100%" />
+    </picture>
   </a>
 </p>
 
