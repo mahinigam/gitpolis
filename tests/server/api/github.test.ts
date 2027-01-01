@@ -186,9 +186,8 @@ describe('handleGithubProfileRequest — rate limiting', () => {
   it('limits one IP to 30 requests per minute', async () => {
     fetchProfile.mockResolvedValue(makePayload());
 
-    let last = createResponse();
     for (let i = 0; i < 30; i++) {
-      last = createResponse();
+      const last = createResponse();
       await handleGithubProfileRequest(request(), last, 'ada');
       expect(responseOf(last).statusCode, `request ${i + 1}`).toBe(200);
     }

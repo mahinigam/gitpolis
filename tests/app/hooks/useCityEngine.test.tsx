@@ -15,7 +15,9 @@ const engineMock = vi.hoisted(() => {
   };
   return {
     engine,
-    constructor: vi.fn((_host: unknown, _callbacks: unknown) => engine),
+    constructor: vi.fn(function (_host: unknown, _callbacks: unknown) {
+      return engine;
+    }),
     onHover: null as null | ((info: unknown) => void),
     onSelect: null as null | ((selection: unknown) => void),
   };
@@ -33,14 +35,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   engineMock.onHover = null;
   engineMock.onSelect = null;
-  engineMock.constructor.mockImplementation(((
+  engineMock.constructor.mockImplementation(function (
     _host: HTMLElement,
     callbacks: { onHover: (info: unknown) => void; onSelect: (selection: unknown) => void }
-  ) => {
+  ) {
     engineMock.onHover = callbacks.onHover;
     engineMock.onSelect = callbacks.onSelect;
     return engineMock.engine;
-  }) as never);
+  } as never);
 });
 
 describe('useCityEngine', () => {
@@ -116,7 +118,7 @@ describe('useCityEngine', () => {
 
   it('uses the map fallback after renderer initialization fails', async () => {
     const ref = hostRef();
-    engineMock.constructor.mockImplementationOnce(() => {
+    engineMock.constructor.mockImplementationOnce(function () {
       throw new Error('No GPU');
     });
     vi.spyOn(console, 'warn').mockImplementation(() => {});

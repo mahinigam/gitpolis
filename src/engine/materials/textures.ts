@@ -245,7 +245,7 @@ export function getFacadeTextures(styleId: StyleId, overgrown = false): FacadeTe
       const litChance = overgrown ? 0.3 : 0.64;
       if (rng.chance(litChance)) {
         const warmth = rng.next();
-        let lightColor = style.emissiveColor;
+        let lightColor: string;
         if (
           styleId === 'silicon_fab' ||
           styleId === 'elixir_honeycomb' ||

@@ -311,9 +311,9 @@ export function buildCityBlueprint(
     // Adaptive parcel grid driven by LOC + Commits + Stars (while staying 60fps on huge accounts!)
     const complexity =
       locFactor * 0.42 + commitDensityFactor * 0.32 + starFactor * 0.26;
-    let cols = 2;
-    let rows = 2;
-    let targetBuildings = 3;
+    let cols: number;
+    let rows: number;
+    let targetBuildings: number;
 
     if (isMegaMetropolis && slot.tier === 'outskirts') {
       cols = 2;

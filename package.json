@@ -30,7 +30,7 @@
     "three": "^0.172.0"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.5",
+    "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.0.6",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
@@ -40,8 +40,8 @@
     "@types/react-dom": "^19.0.4",
     "@types/three": "^0.172.0",
     "@vitejs/plugin-react": "^4.3.4",
-    "@vitest/coverage-v8": "^3.2.7",
-    "eslint": "^9.39.5",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^16.5.0",
@@ -51,6 +51,6 @@
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.72.2",
     "vite": "^6.1.0",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
   }
 }

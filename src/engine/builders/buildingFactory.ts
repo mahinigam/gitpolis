@@ -704,7 +704,7 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint, compact=f
     opacity: 0.78,
   });
 
-  let topY = h;
+  let topY: number;
   switch (archetype) {
     case 'glass_terrace': {
       const podiumH = Math.min(1.5, h * 0.22);
