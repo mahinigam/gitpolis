@@ -69,14 +69,14 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
     : [];
 
   return (
-    <div className="pointer-events-none fixed top-[60px] left-1/2 z-20 flex w-full max-w-xl -translate-x-1/2 flex-col items-center gap-2 px-4">
+    <div className="pointer-events-none fixed top-[74px] sm:top-[92px] left-1/2 z-20 flex w-full max-w-xl -translate-x-1/2 flex-col items-center gap-2 px-4">
       {/* Mayor's Guided Tour Card */}
       {activeStop && tourIndex !== null && (
         <div
           className={`${panelClass} pointer-events-auto w-full rounded-3xl px-4 py-3 shadow-2xl`}
         >
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
+            <div className="min-w-0 overflow-hidden">
               <div className="flex items-center gap-2">
                 <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/20 px-2 py-0.5 font-mono-code text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
                   <Navigation className="h-3 w-3" />
@@ -86,10 +86,10 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
                   {activeStop.subtitle}
                 </span>
               </div>
-              <h3 className="font-display mt-1 text-sm font-bold text-slate-950 dark:text-white">
+              <h3 className="font-display mt-1 break-all text-sm font-bold text-slate-950 dark:text-white">
                 {activeStop.title}
               </h3>
-              <p className={`mt-1 text-xs leading-relaxed ${subtle}`}>{activeStop.caption}</p>
+              <p className={`mt-1 text-sm leading-relaxed break-words ${subtle}`}>{activeStop.caption}</p>
             </div>
             <button
               type="button"
@@ -164,7 +164,7 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
         >
           <div className="flex items-center gap-2.5 text-xs min-w-0">
             <GitCompareArrows className="h-4 w-4 text-sky-500 shrink-0" />
-            <div className="min-w-0">
+            <div className="min-w-0 overflow-hidden">
               <div className="flex items-center gap-1.5 font-display font-bold whitespace-nowrap">
                 <span>@{blueprint.profile.login}</span>
                 <span className="text-amber-500">⇄</span>

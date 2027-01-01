@@ -1,9 +1,24 @@
-import type { MunicipalDecisionPlan } from '../../domain/decision';
+import { validateMunicipalDecisionPlan, type MunicipalDecisionPlan } from '../../domain/decision';
 
 const DB_NAME = 'gitpolis_ai_cache';
 const DB_VERSION = 1;
 const STORE_NAME = 'decisions';
 const LS_PREFIX = 'gitpolis_plan_';
+
+// Old and incomplete cache entries must not break the renderer during boot.
+function readPlan(value: unknown): MunicipalDecisionPlan | null {
+  if (!value || typeof value !== 'object') return null;
+  const plan = value as Partial<MunicipalDecisionPlan>;
+  if (
+    typeof plan.username !== 'string' ||
+    !plan.citySummary ||
+    !Array.isArray(plan.districts) ||
+    !Array.isArray(plan.interDistrictConnections) ||
+    !Array.isArray(plan.historicalChronicles)
+  )
+    return null;
+  return validateMunicipalDecisionPlan(plan, plan.username);
+}
 
 function openCacheDatabase(): Promise<IDBDatabase | null> {
   return new Promise((resolve) => {
@@ -35,14 +50,14 @@ export async function getCachedDecision(key: string): Promise<MunicipalDecisionP
         const tx = db.transaction(STORE_NAME, 'readonly');
         const req = tx.objectStore(STORE_NAME).get(key);
         req.onsuccess = () => {
-          resolve(req.result?.plan ? (req.result.plan as MunicipalDecisionPlan) : null);
+          resolve(readPlan(req.result?.plan));
         };
         req.onerror = () => resolve(null);
       });
     }
 
     const raw = localStorage.getItem(`${LS_PREFIX}${key}`);
-    return raw ? (JSON.parse(raw) as MunicipalDecisionPlan) : null;
+    return raw ? readPlan(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
@@ -67,7 +82,7 @@ export async function setCachedDecision(key: string, plan: MunicipalDecisionPlan
 export function getCachedDecisionSync(key: string): MunicipalDecisionPlan | null {
   try {
     const raw = localStorage.getItem(`${LS_PREFIX}${key}`);
-    return raw ? (JSON.parse(raw) as MunicipalDecisionPlan) : null;
+    return raw ? readPlan(JSON.parse(raw)) : null;
   } catch {
     return null;
   }

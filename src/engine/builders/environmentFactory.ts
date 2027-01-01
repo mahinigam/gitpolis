@@ -1,3 +1,4 @@
+import { horizon, shoreline } from './landscape';
 import * as THREE from 'three';
 import type { CityBlueprint, DistrictBlueprint, TreeProp } from '../../domain/city/types';
 import { ARCHITECTURAL_STYLES } from '../../domain/city/styles';
@@ -27,6 +28,7 @@ export interface WaterUniforms {
   uTime: { value: number };
   uShallowColor: { value: THREE.Color };
   uDeepColor: { value: THREE.Color };
+  uHorizon: { value: THREE.Color };
   uFoamColor: { value: THREE.Color };
   uSunDir: { value: THREE.Vector3 };
   uSunColor: { value: THREE.Color };
@@ -239,7 +241,7 @@ function createSkyDome(): {
       varying vec3 vWorldDir;
       void main() {
         vec4 worldPos = modelMatrix * vec4(position, 1.0);
-        vWorldDir = normalize(position);
+        vWorldDir = normalize(worldPos.xyz-cameraPosition);
         gl_Position = projectionMatrix * viewMatrix * worldPos;
       }
     `,
@@ -261,18 +263,18 @@ function createSkyDome(): {
       void main() {
         vec3 dir = normalize(vWorldDir);
         float h = clamp(dir.y, 0.0, 1.0);
-        vec3 col = mix(uHorizonColor, uZenithColor, pow(h, 0.58));
+        vec3 col = mix(uHorizonColor, uZenithColor, smoothstep(0.0,0.55,pow(h,0.72)));
 
         float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
         float sunGlow = pow(sunDot, 12.0) * 0.45 + pow(sunDot, 160.0) * 0.9;
         col += uSunColor * sunGlow * smoothstep(-0.15, 0.25, uSunDir.y);
 
         if (uStarAlpha > 0.01 && dir.y > 0.08) {
-          vec3 grid = floor(dir * 165.0);
+          vec3 uv = dir * 150.0; vec3 grid = floor(uv);
           float rnd = hash(grid);
           if (rnd > 0.992) {
             float twinkle = 0.65 + 0.35 * sin(uTime * 2.2 + rnd * 120.0);
-            col += vec3(0.92, 0.95, 1.0) * uStarAlpha * twinkle * smoothstep(0.08, 0.35, dir.y);
+            col += vec3(0.92, 0.95, 1.0) * uStarAlpha * twinkle * smoothstep(0.08, 0.35, dir.y) * (1.0-smoothstep(0.04,0.28,length(fract(uv)-0.5)));
           }
         }
 
@@ -295,6 +297,7 @@ function createAnimatedWater(blueprint: CityBlueprint): {
     uTime: { value: 0 },
     uShallowColor: { value: new THREE.Color(blueprint.biome.waterDayShallow) },
     uDeepColor: { value: new THREE.Color(blueprint.biome.waterDayDeep) },
+    uHorizon: { value: new THREE.Color() },
     uFoamColor: { value: new THREE.Color(blueprint.biome.foamColor) },
     uSunDir: { value: new THREE.Vector3(0.5, 0.65, 0.4).normalize() },
     uSunColor: { value: new THREE.Color('#fff5dc') },
@@ -332,6 +335,7 @@ function createAnimatedWater(blueprint: CityBlueprint): {
       uniform float uTime;
       uniform vec3 uShallowColor;
       uniform vec3 uDeepColor;
+      uniform vec3 uHorizon;
       uniform vec3 uFoamColor;
       uniform vec3 uSunDir;
       uniform vec3 uSunColor;
@@ -365,8 +369,9 @@ function createAnimatedWater(blueprint: CityBlueprint): {
         vec3 baseCol = mix(uShallowColor, uDeepColor, smoothstep(0.0, 1.0, depthMix));
 
         // Animated micro-normal for crisp specular sun glints & fresnel
-        float nx = cos(p.x * 0.24 + uTime * 1.4) * 0.09 + sin(p.y * 0.35 - uTime * 1.9) * 0.06;
-        float nz = sin(p.y * 0.22 + uTime * 1.2) * 0.09 + cos(p.x * 0.31 + uTime * 1.6) * 0.06;
+        float wave = sin(p.y*2.7 + sin(p.x*.36+uTime) + uTime*.75);
+        float nx = (sin(p.x*.37+p.y*.26+uTime)*.55 + wave*.45)*.038;
+        float nz = cos(p.y*.64+uTime+sin(p.x*.4))*.045 + wave*.052;
         vec3 N = normalize(vec3(nx, 1.0, nz));
         vec3 V = normalize(cameraPosition - vWorldPos);
         vec3 L = normalize(uSunDir);
@@ -396,16 +401,28 @@ function createAnimatedWater(blueprint: CityBlueprint): {
         float r2 = sin(-p.x * 0.29 + p.y * 0.51 - uTime * 4.3);
         float rainRipple = uRainFactor * smoothstep(0.65, 1.0, (r1 * r2 + 1.0) * 0.5) * 0.14;
 
-        float totalFoam = clamp(max(max(foam1, foam2), canalFoam) + rainRipple, 0.0, 0.85);
+        float totalFoam = clamp(max(max(foam1, foam2), canalFoam) + rainRipple*.19, 0.0, 0.85);
 
-        vec3 col = baseCol + vec3(vWave * 0.16);
-        col = mix(col, mix(uShallowColor, uFoamColor, 0.48), fresnel * 0.36);
-        col = mix(col, uFoamColor, totalFoam * 0.58);
+        vec3 col = baseCol + vec3(vWave * 0.024);
+        col = mix(col, mix(uShallowColor, uFoamColor, 0.48), fresnel * 0.15);
+        col = mix(col, uFoamColor, totalFoam * 0.24);
         col += uSunColor * spec * (0.58 - uRainFactor * 0.32);
+        float dusk = 1.0 - smoothstep(-.2,.18,L.y);
+        float flicker = fract(sin(dot(floor(p*vec2(1.4,4.2)+wave*.32),vec2(12.9898,78.233)))*43758.5453);
+        float glint = smoothstep(.53,1.,flicker)*pow(max(0.,sin(atan(p.y,p.x)*95.0+wave*.73)),4.);
+        float band = exp(-abs(d1-uIslandRadius)*.14);
+        float close = 1.0-smoothstep(uIslandRadius,uIslandRadius*1.32,d1);
+        col += vec3(1.,.48,.16) * dusk * (band+inCanal*close*.55) * glint * .13;
+        col += vec3(.06,.12,.18)*pow(max(wave,0.),14.)*.035;
 
         // Subtle horizon fade into fog
-        float distFade = smoothstep(140.0, 360.0, length(p));
-        col = mix(col, mix(uDeepColor, uShallowColor, 0.35), distFade * 0.55);
+        float radius = max(85.0, uIslandRadius);
+        float distFade = smoothstep(radius*1.25, radius*2.15, d1);
+        if (uCompareRadius > 1.0) {
+          float r2 = max(85.0, uCompareRadius);
+          distFade *= smoothstep(r2*1.25, r2*2.15, length(p-vec2(uCompareOffsetX,0.0)));
+        }
+        col = mix(col, uHorizon, distFade);
 
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -442,7 +459,7 @@ export function buildCityEnvironment(
   // 1. Sky Dome
   const sky = createSkyDome();
   if (includeBackdrop) {
-    root.add(sky.mesh);
+    root.add(sky.mesh, horizon(blueprint));
   }
 
   // 2. Sculpted Dual-Bank Island Terrain colored by Biome
@@ -490,7 +507,7 @@ export function buildCityEnvironment(
   const southIsland = new THREE.Mesh(southGeo, [landGrassMat, embankmentMat]);
   southIsland.position.y = -(terrainHeight + bevelThick);
   southIsland.receiveShadow = true;
-  root.add(southIsland);
+  root.add(southIsland,shoreline(blueprint));
 
   // Stone quay ledges along both canal banks
   const northQuayLen = Math.sqrt(Math.max(100, R * R - northEdgeZ * northEdgeZ)) * 1.98;
@@ -700,7 +717,7 @@ export function buildCityEnvironment(
     const dGroup = new THREE.Group();
     dGroup.name = `district:${district.id}`;
 
-    const basePlinthColor = new THREE.Color(style.pavementColor);
+    const basePlinthColor = new THREE.Color(style.pavementColor).lerp(new THREE.Color(biome.quayColor),0.52);
     if (district.overgrowthLevel > 0.5) {
       basePlinthColor.lerp(new THREE.Color('#8e9c80'), 0.28);
     }
@@ -751,172 +768,175 @@ export function buildCityEnvironment(
     highlightFrame.position.set(district.x, district.plinthHeight + 0.06, district.z);
     dGroup.add(highlightFrame);
 
-    const signTex = createDistrictSignTexture(
-      district.id,
-      district.primaryLanguage,
-      style.badgeColor,
-      district.framework?.shortLabel
-    );
-    const signBoard = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.4, 0.85),
-      new THREE.MeshBasicMaterial({ map: signTex, transparent: true })
-    );
-    signBoard.position.set(
-      district.x,
-      district.plinthHeight + 0.58,
-      district.z + district.depth / 2 + 0.18
-    );
-    signBoard.rotation.x = -0.38;
-    signBoard.userData.districtId = district.id;
-    dGroup.add(signBoard);
-
-    if (district.prosperity.prosperityTier === 'gilded') {
-      const goldTrimMat = new THREE.MeshStandardMaterial({
-        color: '#f59e0b',
-        roughness: 0.25,
-        metalness: 0.85,
-        emissive: '#d97706',
-        emissiveIntensity: 0.22,
-      });
-      const goldCurb = new THREE.Mesh(
-        new THREE.BoxGeometry(district.width + 0.22, 0.12, district.depth + 0.22),
-        goldTrimMat
+    const compact = blueprint.districts.length>60 && district.tier==='outskirts';
+    if (!compact) {
+      const signTex = createDistrictSignTexture(
+        district.id,
+        district.primaryLanguage,
+        style.badgeColor,
+        district.framework?.shortLabel
       );
-      goldCurb.position.set(district.x, district.plinthHeight + 0.02, district.z);
-      dGroup.add(goldCurb);
-    }
+      signTex.userData.districtSign=true;
+      const signBoard = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.4, 0.85),
+        new THREE.MeshBasicMaterial({ map: signTex, transparent: true })
+      );
+      signBoard.position.set(
+        district.x,
+        district.plinthHeight + 0.58,
+        district.z + district.depth / 2 + 0.18
+      );
+      signBoard.rotation.x = -0.38;
+      signBoard.userData.districtId = district.id;
+      dGroup.add(signBoard);
 
-    if (district.hasMilestoneArch) {
-      const archMat = new THREE.MeshStandardMaterial({
-        color: district.prosperity.prosperityTier === 'gilded' ? '#f59e0b' : '#94a3b8',
-        roughness: 0.35,
-        metalness: 0.5,
-      });
-      const archGroup = new THREE.Group();
-      for (const sx of [-0.75, 0.75]) {
-        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.55, 0.22), archMat);
-        pillar.position.set(sx, 0.775, 0);
-        archGroup.add(pillar);
+      if (district.prosperity.prosperityTier === 'gilded') {
+        const goldTrimMat = new THREE.MeshStandardMaterial({
+          color: '#f59e0b',
+          roughness: 0.25,
+          metalness: 0.85,
+          emissive: '#d97706',
+          emissiveIntensity: 0.22,
+        });
+        const goldCurb = new THREE.Mesh(
+          new THREE.BoxGeometry(district.width + 0.22, 0.12, district.depth + 0.22),
+          goldTrimMat
+        );
+        goldCurb.position.set(district.x, district.plinthHeight + 0.02, district.z);
+        dGroup.add(goldCurb);
       }
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.25, 0.28), archMat);
-      lintel.position.set(0, 1.62, 0);
-      archGroup.add(lintel);
 
-      const crown = new THREE.Mesh(
-        new THREE.ConeGeometry(0.24, 0.42, 4),
-        new THREE.MeshStandardMaterial({ color: '#fbbf24', emissive: '#d97706', emissiveIntensity: 0.5 })
-      );
-      crown.position.set(0, 1.95, 0);
-      crown.rotation.y = Math.PI / 4;
-      archGroup.add(crown);
+      if (district.hasMilestoneArch) {
+        const archMat = new THREE.MeshStandardMaterial({
+          color: district.prosperity.prosperityTier === 'gilded' ? '#f59e0b' : '#94a3b8',
+          roughness: 0.35,
+          metalness: 0.5,
+        });
+        const archGroup = new THREE.Group();
+        for (const sx of [-0.75, 0.75]) {
+          const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.55, 0.22), archMat);
+          pillar.position.set(sx, 0.775, 0);
+          archGroup.add(pillar);
+        }
+        const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.25, 0.28), archMat);
+        lintel.position.set(0, 1.62, 0);
+        archGroup.add(lintel);
 
-      archGroup.position.set(district.x, district.plinthHeight, district.z + district.depth / 2 - 0.7);
-      dGroup.add(archGroup);
-    }
+        const crown = new THREE.Mesh(
+          new THREE.ConeGeometry(0.24, 0.42, 4),
+          new THREE.MeshStandardMaterial({ color: '#fbbf24', emissive: '#d97706', emissiveIntensity: 0.5 })
+        );
+        crown.position.set(0, 1.95, 0);
+        crown.rotation.y = Math.PI / 4;
+        archGroup.add(crown);
 
-    if (district.hasFountain) {
-      const fountainGroup = new THREE.Group();
-      const fountainRim = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.85, 0.95, 0.28, 16),
-        new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.3, metalness: 0.2 })
-      );
-      fountainRim.position.y = 0.14;
-      const fountainWater = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.78, 0.78, 0.26, 16),
-        new THREE.MeshStandardMaterial({
-          color: '#38bdf8',
-          roughness: 0.1,
-          metalness: 0.2,
-          emissive: '#0284c7',
-          emissiveIntensity: 0.3,
-        })
-      );
-      fountainWater.position.y = 0.16;
-      fountainGroup.add(fountainRim, fountainWater);
-      fountainGroup.position.set(
-        district.x + district.width / 2 - 1.4,
-        district.plinthHeight,
-        district.z + district.depth / 2 - 1.4
-      );
-      dGroup.add(fountainGroup);
-    }
-
-    if (district.hasLiveBeacon) {
-      const spirePole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.04, 0.08, 2.9, 6),
-        new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.6, roughness: 0.3 })
-      );
-      spirePole.position.set(
-        district.x + district.width / 2 - 0.85,
-        district.plinthHeight + 1.45,
-        district.z - district.depth / 2 + 0.85
-      );
-      dGroup.add(spirePole);
-
-      const beaconOrb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.2, 8, 8),
-        new THREE.MeshStandardMaterial({
-          color: '#38bdf8',
-          emissive: '#0ea5e9',
-          emissiveIntensity: 1.2,
-        })
-      );
-      beaconOrb.position.set(
-        district.x + district.width / 2 - 0.85,
-        district.plinthHeight + 2.95,
-        district.z - district.depth / 2 + 0.85
-      );
-      dGroup.add(beaconOrb);
-    }
-
-    if (district.hasLibraryKiosk) {
-      const kiosk = new THREE.Group();
-      const base = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.45, 0.5, 0.72, 6),
-        new THREE.MeshStandardMaterial({ color: '#efe6d5', roughness: 0.7 })
-      );
-      base.position.y = 0.36;
-      const roof = new THREE.Mesh(
-        new THREE.ConeGeometry(0.62, 0.52, 6),
-        new THREE.MeshStandardMaterial({ color: '#4d7c6f', roughness: 0.55 })
-      );
-      roof.position.y = 0.96;
-      kiosk.add(base, roof);
-      kiosk.position.set(
-        district.x - district.width / 2 + 0.95,
-        district.plinthHeight,
-        district.z - district.depth / 2 + 0.95
-      );
-      dGroup.add(kiosk);
-    }
-
-    if (district.isForkAnnex) {
-      const archMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.6, metalness: 0.25 });
-      const archGroup = new THREE.Group();
-      for (const sx of [-0.65, 0.65]) {
-        const col = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.35, 0.18), archMat);
-        col.position.set(sx, 0.675, 0);
-        archGroup.add(col);
+        archGroup.position.set(district.x, district.plinthHeight, district.z + district.depth / 2 - 0.7);
+        dGroup.add(archGroup);
       }
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.22, 0.24), archMat);
-      lintel.position.set(0, 1.42, 0);
-      archGroup.add(lintel);
-      archGroup.position.set(
-        district.x - district.width / 2 + 1.8,
-        district.plinthHeight,
-        district.z + district.depth / 2 - 0.55
-      );
-      dGroup.add(archGroup);
-    }
 
-    for (const lp of district.lamps) {
-      const lamp = createStreetLamp(sharedLampGlobeMat);
-      lamp.position.set(lp.x, district.plinthHeight, lp.z);
-      dGroup.add(lamp);
-    }
+      if (district.hasFountain) {
+        const fountainGroup = new THREE.Group();
+        const fountainRim = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.85, 0.95, 0.28, 16),
+          new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.3, metalness: 0.2 })
+        );
+        fountainRim.position.y = 0.14;
+        const fountainWater = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.78, 0.78, 0.26, 16),
+          new THREE.MeshStandardMaterial({
+            color: '#38bdf8',
+            roughness: 0.1,
+            metalness: 0.2,
+            emissive: '#0284c7',
+            emissiveIntensity: 0.3,
+          })
+        );
+        fountainWater.position.y = 0.16;
+        fountainGroup.add(fountainRim, fountainWater);
+        fountainGroup.position.set(
+          district.x + district.width / 2 - 1.4,
+          district.plinthHeight,
+          district.z + district.depth / 2 - 1.4
+        );
+        dGroup.add(fountainGroup);
+      }
 
+      if (district.hasLiveBeacon) {
+        const spirePole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.04, 0.08, 2.9, 6),
+          new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.6, roughness: 0.3 })
+        );
+        spirePole.position.set(
+          district.x + district.width / 2 - 0.85,
+          district.plinthHeight + 1.45,
+          district.z - district.depth / 2 + 0.85
+        );
+        dGroup.add(spirePole);
+
+        const beaconOrb = new THREE.Mesh(
+          new THREE.SphereGeometry(0.2, 8, 8),
+          new THREE.MeshStandardMaterial({
+            color: '#38bdf8',
+            emissive: '#0ea5e9',
+            emissiveIntensity: 1.2,
+          })
+        );
+        beaconOrb.position.set(
+          district.x + district.width / 2 - 0.85,
+          district.plinthHeight + 2.95,
+          district.z - district.depth / 2 + 0.85
+        );
+        dGroup.add(beaconOrb);
+      }
+
+      if (district.hasLibraryKiosk) {
+        const kiosk = new THREE.Group();
+        const base = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.45, 0.5, 0.72, 6),
+          new THREE.MeshStandardMaterial({ color: '#efe6d5', roughness: 0.7 })
+        );
+        base.position.y = 0.36;
+        const roof = new THREE.Mesh(
+          new THREE.ConeGeometry(0.62, 0.52, 6),
+          new THREE.MeshStandardMaterial({ color: '#4d7c6f', roughness: 0.55 })
+        );
+        roof.position.y = 0.96;
+        kiosk.add(base, roof);
+        kiosk.position.set(
+          district.x - district.width / 2 + 0.95,
+          district.plinthHeight,
+          district.z - district.depth / 2 + 0.95
+        );
+        dGroup.add(kiosk);
+      }
+
+      if (district.isForkAnnex) {
+        const archMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.6, metalness: 0.25 });
+        const archGroup = new THREE.Group();
+        for (const sx of [-0.65, 0.65]) {
+          const col = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.35, 0.18), archMat);
+          col.position.set(sx, 0.675, 0);
+          archGroup.add(col);
+        }
+        const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.22, 0.24), archMat);
+        lintel.position.set(0, 1.42, 0);
+        archGroup.add(lintel);
+        archGroup.position.set(
+          district.x - district.width / 2 + 1.8,
+          district.plinthHeight,
+          district.z + district.depth / 2 - 0.55
+        );
+        dGroup.add(archGroup);
+      }
+
+      for (const lp of district.lamps) {
+        const lamp = createStreetLamp(sharedLampGlobeMat);
+        lamp.position.set(lp.x, district.plinthHeight, lp.z);
+        dGroup.add(lamp);
+      }
+    }
     const builtTrees: BuiltDistrictGroup['trees'] = [];
-    district.trees.forEach((tr, idx) => {
+    if (!compact) district.trees.forEach((tr, idx) => {
       const tree = createStylizedTree(tr.variant, hashString(`${district.id}:tree:${idx}`));
       tree.position.set(tr.x, district.plinthHeight, tr.z);
       tree.scale.setScalar(tr.scale);
@@ -1003,7 +1023,7 @@ export function buildCityEnvironment(
       roughness: 0.95,
       metalness: 0,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.34,
     });
     for (let i = 0; i < 14; i++) {
       const cloud = new THREE.Group();
@@ -1016,12 +1036,12 @@ export function buildCityEnvironment(
           rng.range(-0.4, 0.7),
           rng.range(-1.4, 1.4)
         );
-        puff.scale.set(1.2, 0.58, 0.95);
+        puff.scale.set(2.1, 0.24, 0.92);
         cloud.add(puff);
       }
       const angle = rng.range(0, Math.PI * 2);
       const dist = rng.range(18, R * 1.45);
-      cloud.position.set(Math.cos(angle) * dist, rng.range(28, 42), Math.sin(angle) * dist);
+      cloud.position.set(Math.cos(angle) * dist, rng.range(45, 65), Math.sin(angle) * dist);
       cloud.userData.speed = rng.range(0.35, 0.85);
       cloud.userData.bound = R * 1.75;
       cloudsGroup.add(cloud);

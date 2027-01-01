@@ -3,12 +3,15 @@ import { createRoot } from 'react-dom/client';
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import './styles/index.css';
+import './styles/atlas.css';
 import App from './app/App';
+
+const isLocalPreview = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
-    <Analytics />
-    <SpeedInsights />
+    {!isLocalPreview && <Analytics />}
+    {!isLocalPreview && <SpeedInsights />}
   </StrictMode>
 );

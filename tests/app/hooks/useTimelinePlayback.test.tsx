@@ -33,6 +33,20 @@ describe('useTimelinePlayback', () => {
     expect(engine.setTimelineCursor).toHaveBeenCalledWith(blueprint.timeline.endTime);
   });
 
+  it('stops playback and restores the present when the panel closes', () => {
+    const ref = engineRef();
+    const { result, rerender } = renderHook(
+      (enabled: boolean) => useTimelinePlayback(blueprint, ref, enabled),
+      { initialProps: true }
+    );
+    act(() => result.current.togglePlay());
+    expect(result.current.isPlaying).toBe(true);
+    rerender(false);
+    expect(result.current.isPlaying).toBe(false);
+    expect(result.current.timelineMs).toBe(blueprint.timeline.endTime);
+    expect(engine.setTimelineCursor).toHaveBeenLastCalledWith(blueprint.timeline.endTime);
+  });
+
   it('stays idle without a blueprint', () => {
     const ref = engineRef();
     const { result } = renderHook(() => useTimelinePlayback(null, ref));

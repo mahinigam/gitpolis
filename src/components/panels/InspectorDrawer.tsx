@@ -516,11 +516,11 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
           <div>
             <div className="mb-2 flex items-center justify-between">
               <h3 className={`flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider ${subtle}`}>
-                <GitCommitHorizontal className="h-3.5 w-3.5" /> Commit Blueprint ({building.commits.length})
+                <GitCommitHorizontal className="h-3.5 w-3.5" /> {district.repo.commitsSource === 'synthetic' ? 'Estimated history' : 'Commit sample'} ({building.commits.length})
               </h3>
             </div>
             <div className="space-y-2">
-              {building.commits.map((c) => {
+              {district.repo.commitsSource === 'synthetic' ? <p className="text-sm">This building uses repository size and dates. No commit messages were retrieved.</p> : building.commits.map((c) => {
                 const badge = COMMIT_BADGE[c.category] || COMMIT_BADGE.chore;
                 const firstLine = (c.message || '').split('\n')[0];
                 return (

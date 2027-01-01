@@ -114,6 +114,12 @@ describe('cache without IndexedDB', () => {
     await expect(getCachedDecision('fingerprint-b')).resolves.toMatchObject({ id: 'second' });
   });
 
+  it('discards incomplete plans even when they parse as JSON', async () => {
+    localStorage.setItem(`${LS_PREFIX}${KEY}`, JSON.stringify({ username: 'ada', districts: [] }));
+    await expect(getCachedDecision(KEY)).resolves.toBeNull();
+    expect(getCachedDecisionSync(KEY)).toBeNull();
+  });
+
   it('returns null for corrupt cached JSON instead of throwing', async () => {
     localStorage.setItem(`${LS_PREFIX}${KEY}`, '{not json');
 

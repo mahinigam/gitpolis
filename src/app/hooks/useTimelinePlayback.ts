@@ -26,7 +26,8 @@ export interface TimelineController {
  */
 export function useTimelinePlayback(
   blueprint: CityBlueprint | null,
-  engineRef: RefObject<CitySceneEngine | null>
+  engineRef: RefObject<CitySceneEngine | null>,
+  enabled = true
 ): TimelineController {
   const [timelineMs, setTimelineMs] = useState(() => blueprint?.timeline.endTime ?? 0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -35,7 +36,9 @@ export function useTimelinePlayback(
   // Snap the scrubber to the blueprint's present whenever the city changes.
   // State is adjusted during render; only the engine cursor is an effect.
   const [syncedBlueprint, setSyncedBlueprint] = useState(blueprint);
-  if (blueprint !== syncedBlueprint) {
+  const [wasEnabled, setWasEnabled] = useState(enabled);
+  if (wasEnabled !== enabled) setWasEnabled(enabled);
+  if (blueprint !== syncedBlueprint || (wasEnabled && !enabled)) {
     setSyncedBlueprint(blueprint);
     setIsPlaying(false);
     if (blueprint) setTimelineMs(blueprint.timeline.endTime);
@@ -44,7 +47,7 @@ export function useTimelinePlayback(
   useEffect(() => {
     if (!blueprint) return;
     engineRef.current?.setTimelineCursor(blueprint.timeline.endTime);
-  }, [blueprint, engineRef]);
+  }, [blueprint, engineRef, enabled]);
 
   useEffect(() => {
     if (!isPlaying || !blueprint) return;

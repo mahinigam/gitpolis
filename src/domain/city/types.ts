@@ -325,6 +325,8 @@ export interface LampProp {
 }
 
 export interface DistrictBlueprint {
+  slot?: number;
+  rhythm?: import('./intelligence').Rhythm;
   id: string;
   repo: GitHubRepoData;
   primaryLanguage: string;

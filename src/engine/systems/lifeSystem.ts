@@ -1,3 +1,5 @@
+import type { Rhythm } from '../../domain/city/intelligence';
+import { activityAt } from '../../domain/city/intelligence';
 import * as THREE from 'three';
 import type { CityBlueprint, RideTarget, WeatherMode } from '../../domain/city/types';
 import type { BuiltBuilding } from '../builders/buildingFactory';
@@ -19,6 +21,7 @@ interface VehicleAgent {
 }
 
 interface CitizenAgent {
+  rhythm?: Rhythm;
   mesh: THREE.Group;
   umbrella: THREE.Mesh;
   centerX: number;
@@ -288,6 +291,7 @@ export class CityLifeSystem {
     }
 
     for (const d of blueprint.districts) {
+      if (blueprint.districts.length>60 && d.tier==='outskirts') continue;
       const count = Math.max(2, Math.min(7, Math.round(d.pedestrianDensity * 4.5)));
       for (let i = 0; i < count; i++) {
         const { p, umbrella } = makePerson();
@@ -295,6 +299,7 @@ export class CityLifeSystem {
         this.citizens.push({
           mesh: p,
           umbrella,
+          rhythm:d.rhythm,
           centerX: d.x,
           centerZ: d.z,
           halfW: d.width / 2 - 0.55,
@@ -388,7 +393,7 @@ export class CityLifeSystem {
         group: g,
         wake,
         mode: 'canal',
-        param: rng.range(-canalSpan, canalSpan),
+        param: i===0 ? -13 : rng.range(-canalSpan, canalSpan),
         speed: rng.range(1.6, 2.5),
         radius: 0,
         canalZ: blueprint.canalZ + (i === 1 ? 1.15 : -1.15),
@@ -668,7 +673,8 @@ export class CityLifeSystem {
     timelineMs: number,
     buildings: BuiltBuilding[],
     env: BuiltEnvironment,
-    showTransitLinks = true
+    showTransitLinks = true,
+    hour = 12
   ) {
     this.headlightMat.emissiveIntensity = 0.2 + nightFactor * 2.2;
     this.taillightMat.emissiveIntensity = 0.25 + nightFactor * 1.8;
@@ -715,7 +721,7 @@ export class CityLifeSystem {
         c.mesh.position.set(x, c.baseY + bob, z);
         c.mesh.rotation.y = -c.perimeterPos + (c.speed > 0 ? 0 : Math.PI);
       } else {
-        c.perimeterPos = (c.perimeterPos + dt * c.speed + 4) % 4;
+        c.perimeterPos = (c.perimeterPos + dt * c.speed * (c.rhythm ? activityAt(c.rhythm,hour) : 1) + 4) % 4;
         const side = Math.floor(c.perimeterPos);
         const f = c.perimeterPos - side;
         let lx = 0;
@@ -773,7 +779,7 @@ export class CityLifeSystem {
     const birdsVisible = weather !== 'rain' && nightFactor < 0.72;
     for (const bird of this.birds) {
       bird.group.visible = birdsVisible;
-      if (!birdsVisible) continue;
+
       bird.angle += dt * bird.speed;
       const x = Math.cos(bird.angle) * bird.radius;
       const z = Math.sin(bird.angle) * bird.radius;

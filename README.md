@@ -12,9 +12,29 @@
   </a>
 </p>
 
-GitPolis turns any public GitHub profile into an interactive, procedural 3D metropolis. Repositories become municipal districts, programming languages dictate architectural design languages, commit histories extrude individual skyscrapers, and commit velocity drives real-time city weather and lighting.
+GitPolis turns a public GitHub profile into an explorable island. Each repository becomes a district. Languages influence architecture, project size and activity shape the skyline, and sampled commit times influence the lights and street life.
 
-The project is deterministic: the same profile and timestamp consistently produce the identical procedural city layout.
+## Explore a city
+
+Enter a username, an @handle or a GitHub profile URL. **Explore the sample city** opens Atelier Bay without a GitHub request.
+
+- Drag to orbit, pinch or scroll to zoom, and move with WASD or the arrow keys. Select a building for its project story and a suggested next stop. **Explore** includes a map, a guided tour, street view and rides.
+- Open **Guide** and try `oldest TypeScript`, `most stars` or a project topic. Build a tour from the matches. Each route starts with the best match and balances relevance, variety and travel distance for up to five stops.
+- Take the **Night ferry** to see nearby projects from the canal. **Time** controls daylight, weather and historical playback. Closing the time panel restores the present.
+- **Share** creates a link that can reopen the profile, district, camera, time and weather. A link fetches current GitHub data, so the skyline may change. Use a postcard for a fixed image.
+- Without WebGL, the island map, project guide and repository details remain available.
+
+## How the city adapts
+
+The guide builds a local search index from repository names, descriptions, languages, frameworks and topics. It weights uncommon terms more heavily and uses cosine similarity to suggest related projects. The guide and simulation run without a model key. Gemini remains an optional source of civic interpretations.
+
+When observed commits span at least three UTC dates, GitPolis estimates a 24-hour activity curve using circular kernel density estimation. It deduplicates by SHA, halves the weight of a sample every 180 days and smooths sparse evidence toward a flat day. Districts with too little evidence or no distinct peak keep ambient activity. The graph describes a repository sample across contributors. Synthetic commit histories never train this model.
+
+The proxy reads up to 300 repositories without a token or 500 with one. It samples deeper histories for a subset within the API budget. The direct browser fallback reads up to 100 repositories and estimates history. GitPolis labels estimated data in the guide.
+
+GitPolis keeps the latest visit for up to eight public profiles in local storage. It records the login, fetch time and each repository’s numeric ID, plot, stars, push time and archive flag. This helps returning projects keep their location and lets the guide highlight changes. **Guide → Clear local visits** removes these records. Optional Gemini plans have a separate cache.
+
+Layout is deterministic for the same input, planning time and saved plot assignments. New projects fill free plots. If a city shrinks, districts outside the remaining grid can move.
 
 ---
 
@@ -33,7 +53,7 @@ The project is deterministic: the same profile and timestamp consistently produc
 
 * **Node.js**: 20 or newer (tested on Node.js 22 in CI)
 * **npm**: 10 or newer
-* **Browser**: Any modern browser with WebGL hardware acceleration enabled
+* **Browser**: A modern browser with WebGL 2 for the 3D scene, or map mode without WebGL
 
 ---
 
@@ -63,7 +83,7 @@ All scripts are executed from the repository root:
 | `npm run build` | Compiles TypeScript (`tsc -b`), builds client assets (`vite build`), and bundles standalone Vercel serverless functions (`node scripts/build-serverless.mjs`) |
 | `npm run build:serverless` | Compiles standalone Node 20 ESM serverless functions into `api/**/*.js` |
 | `npm run preview` | Serves the production build locally with production CSP and the local API proxy |
-| `npm run test` | Runs the Vitest test suite once across all 26 test suites |
+| `npm run test` | Runs the Vitest test suite once |
 | `npm run test:watch` | Starts Vitest in interactive watch mode |
 | `npm run test:coverage` | Runs test coverage with V8 instrumentation and enforced threshold checks |
 | `npm run test:gemini:live` | Runs a real end-to-end Gemini plan synthesis using the configured API key |
@@ -144,9 +164,9 @@ gitpolis/
 When a username is requested, GitPolis queries `/api/github/:username` (or falls back to `api.github.com`). Raw GitHub responses are normalized into a unified `GitHubProfilePayload` containing repository metadata, language bytes, topic tags, open issues, and commit histories.
 
 ### 2. Pure Blueprint Synthesis
-`planCityBlueprint(payload, options)` executes deterministically:
+`buildCityBlueprint(payload, options)` allocates plots and generates buildings.
 * **District Allocation**: Repositories are categorized into functional zones (`downtown_financial_core`, `cybernetics_ai_biosphere`, `logistics_cloud_docks`, `civic_arts_district`, `ancient_heritage_quarter`).
-* **Prosperity & Fulfillment**: Calculates objective maintainer health, documentation coverage, license prestige, and release cadence.
+* **Prosperity & Fulfillment**: Combines public project metadata into illustrative city scores.
 * **Procedural Seeding**: A pseudo-random generator seeded by the user's login ensures consistent building heights, window layouts, and street distributions.
 
 ### 3. Atmospheric Climate System
@@ -251,7 +271,7 @@ npm run test:coverage
 
 Current test metrics:
 * **26 Test Suites / 405 Automated Tests**: 100% passing.
-* **Domain Layer**: 100% deterministic test coverage for blueprint math, procedural PRNG, commit classification, and schema validation.
+* **Domain Layer**: Deterministic tests for blueprint math, procedural PRNG, commit classification, and schema validation.
 * **Services Layer**: Full mock coverage for proxy negotiation, network retries, quota fallbacks, and storage degradation.
 * **Serverless Layer**: Integration tests verifying rate limiting, payload bounding, error mapping, and cache isolation.
 

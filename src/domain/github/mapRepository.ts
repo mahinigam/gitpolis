@@ -8,6 +8,7 @@ import { buildSyntheticCommitTimeline } from './commitClassifier';
 
 /** Subset of the GitHub REST repository object that GitPolis consumes. */
 export interface RawGitHubRepo {
+  private?: boolean;
   id: number;
   name: string;
   full_name?: string;

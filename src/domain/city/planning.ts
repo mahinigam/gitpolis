@@ -15,6 +15,8 @@ import type {
   TransitLink,
   TreeProp,
 } from './types';
+import { fitRhythm } from './intelligence';
+import type { Visit } from './memory';
 import { resolveLanguageStyle } from './styles';
 import { hashString, SeededRNG } from '../prng';
 
@@ -153,6 +155,7 @@ function sortReposForUrbanPlanning(repos: GitHubRepoData[], nowMs: number): GitH
 export interface BuildCityOptions {
   /** Clock override; defaults to `Date.now()`. Injecting it makes planning pure. */
   nowMs?: number;
+  previous?: Visit;
 }
 
 export function buildCityBlueprint(
@@ -215,14 +218,29 @@ export function buildCityBlueprint(
   // Sort repos intelligently: Flagships & high-impact repos claim prime downtown slots!
   const selectedRepos = sortReposForUrbanPlanning(payload.repos, nowMs);
   const spiralSlots = generateSpiralSlots(selectedRepos.length);
+  // Keep occupied plots stable while a city grows. Fill vacancies in rank order.
+  const reservations = new Map<number,number>();
+  const occupied = new Set<number>();
+  const ids = new Set(selectedRepos.map(r=>r.id));
+  if(options.previous?.account === payload.user.login.toLowerCase()){
+    for(const {id,slot} of options.previous.plots){
+      if(ids.has(id) && !reservations.has(id) && !occupied.has(slot) && spiralSlots[slot]){
+        reservations.set(id,slot);
+        occupied.add(slot);
+      }
+    }
+  }
+  let free=0;
   const isLargeMetropolis = selectedRepos.length > 36;
   const isMegaMetropolis = selectedRepos.length > 85;
 
   const districts: DistrictBlueprint[] = [];
   let maxDistFromOrigin = 26;
 
-  selectedRepos.forEach((repo, repoIndex) => {
-    const slot = spiralSlots[repoIndex];
+  selectedRepos.forEach((repo) => {
+    while(occupied.has(free)) free++;
+    const plot = reservations.get(repo.id) ?? free++;
+    const slot = spiralSlots[plot];
     const { x: centerX, z: centerZ } = cellToWorld(slot.c, slot.r);
     maxDistFromOrigin = Math.max(maxDistFromOrigin, Math.hypot(centerX, centerZ) + 18);
 
@@ -456,7 +474,12 @@ export function buildCityBlueprint(
         forkMod *
         bRng.range(0.9, 1.12);
 
-      const height = Math.min(20.0, Math.max(2.6, Math.round(rawHeight * 10) / 10));
+      // Low street fronts frame one distinctive roof per block. Smooth saturation
+      // preserves differences between high-volume projects at the top of the skyline.
+      const setback = isHero ? 1 : bRng.range(0.32,0.72);
+      const tierScale = slot.tier === 'downtown' ? 1 : slot.tier === 'midtown' ? 0.78 :
+        0.8 - Math.min(0.46, Math.hypot(slot.c, slot.r) * 0.04) + bRng.range(-0.13, 0.1);
+      const height = Math.max(2.6, Math.round(300 * Math.tanh(rawHeight / 33) * setback * tierScale) / 10);
       const floors = Math.max(2, Math.round(height / 0.78));
 
       const maxW = parcelW * (isHero ? 0.86 : bRng.range(0.64, 0.82));
@@ -629,6 +652,8 @@ export function buildCityBlueprint(
     }${hasLiveBeacon ? ' with a live web broadcast spire' : ''}.`;
 
     const districtObj: DistrictBlueprint = {
+      slot: plot,
+      rhythm: fitRhythm(repo, nowMs),
       id: repo.name,
       repo,
       primaryLanguage,
@@ -872,7 +897,7 @@ export function buildCityBlueprint(
     });
     for (const b of d.buildings) {
       allTimes.push(b.foundedAt, b.completedAt);
-      if (b.dominantCommitType === 'release') {
+      if (d.repo.commitsSource !== 'synthetic' && b.dominantCommitType === 'release') {
         milestones.push({
           time: b.completedAt,
           label: `Release Spire topped out in ${d.id}`,

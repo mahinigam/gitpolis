@@ -6,10 +6,6 @@ import {
   type RawGitHubRepo,
 } from '../../domain/github/mapRepository';
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 /**
  * Direct client-side fetcher with automatic fallback from local Vite middleware
  * to direct public GitHub API (https://api.github.com), delivering real-time building progress.
@@ -26,6 +22,13 @@ export async function fetchGitHubProfileWithProgress(
   options: FetchProfileOptions = {}
 ): Promise<GitHubProfilePayload> {
   const { signal } = options;
+  signal?.throwIfAborted();
+  // Give the proxy time for enrichment, then allow a separate, bounded direct read.
+  function deadline(ms: number) {
+    if (!AbortSignal.timeout || (signal && !AbortSignal.any)) return signal;
+    const timeout = AbortSignal.timeout(ms);
+    return signal ? AbortSignal.any([signal, timeout]) : timeout;
+  }
   const username = rawUsername.trim().replace(/^@/, '');
   if (!username) {
     throw new Error('Please enter a GitHub username.');
@@ -38,7 +41,7 @@ export async function fetchGitHubProfileWithProgress(
     totalPhases: 5,
     percentage: 15,
     headline: `Surveying @${username}`,
-    detail: 'Connecting to GitHub satellites and querying public profile metadata…',
+    detail: 'Reading public repositories from GitHub…',
   });
 
   const headers: Record<string, string> = {
@@ -53,12 +56,12 @@ export async function fetchGitHubProfileWithProgress(
   try {
     const localRes = await fetch(`/api/github/${encodeURIComponent(username)}`, {
       headers,
-      signal,
+      signal: deadline(25_000),
     });
     if (localRes.ok) {
       const payload: GitHubProfilePayload = await localRes.json();
 
-      // Animate the remaining construction phases smoothly so user sees the building process!
+      // Report available metadata without delaying the renderer.
       onProgress?.({
         phase: 'cadastre',
         phaseIndex: 2,
@@ -72,7 +75,6 @@ export async function fetchGitHubProfileWithProgress(
           langCount: new Set(payload.repos.map((r) => r.language).filter(Boolean)).size,
         },
       });
-      await delay(260);
 
       onProgress?.({
         phase: 'coastline',
@@ -82,7 +84,6 @@ export async function fetchGitHubProfileWithProgress(
         headline: 'Reclaiming Coastline & Waterways',
         detail: 'Dredging dual-bank harbor canal, building transit bridges & paving avenues…',
       });
-      await delay(240);
 
       onProgress?.({
         phase: 'skyline',
@@ -92,7 +93,6 @@ export async function fetchGitHubProfileWithProgress(
         headline: 'Raising Architectural Skylines',
         detail: 'Extruding commit-based structures, mounting cranes & installing gilded spires…',
       });
-      await delay(220);
 
       onProgress?.({
         phase: 'life',
@@ -102,15 +102,17 @@ export async function fetchGitHubProfileWithProgress(
         headline: 'Simulating Commuter Life',
         detail: 'Lighting streetlamps, dispatching canal boats & tuning live atmospheric climate…',
       });
-      await delay(180);
 
       return payload;
     }
   } catch {
+    signal?.throwIfAborted();
     // If local API fails or is not running, proceed to direct client-side GitHub API
   }
 
   // 2. Direct client-side GitHub REST API
+  signal?.throwIfAborted();
+  const directSignal = deadline(15_000);
   const ghHeaders: Record<string, string> = {
     Accept: 'application/vnd.github+json',
   };
@@ -120,7 +122,7 @@ export async function fetchGitHubProfileWithProgress(
 
   const userRes = await fetch(`https://api.github.com/users/${encodeURIComponent(username)}`, {
     headers: ghHeaders,
-    signal,
+    signal: directSignal,
   });
 
   if (!userRes.ok) {
@@ -150,15 +152,15 @@ export async function fetchGitHubProfileWithProgress(
 
   const reposRes = await fetch(
     `https://api.github.com/users/${encodeURIComponent(username)}/repos?sort=pushed&per_page=100&type=owner`,
-    { headers: ghHeaders, signal }
+    { headers: ghHeaders, signal: directSignal }
   );
 
   if (!reposRes.ok) {
     throw new Error(`Failed to retrieve repositories for @${username}.`);
   }
 
-  const rawRepos: any[] = await reposRes.json();
-  const reposToProcess = rawRepos.slice(0, 100);
+  const rawRepos: RawGitHubRepo[] = await reposRes.json();
+  const reposToProcess = rawRepos.filter((repo) => !repo.private).slice(0, 100);
 
   // Stage 3: Sampling top repos commit details
   onProgress?.({
@@ -184,7 +186,6 @@ export async function fetchGitHubProfileWithProgress(
     headline: 'Erecting Architectural Districts',
     detail: `Constructing ${enrichedRepos.length} blocks with ~${totalLOC.toLocaleString()} estimated lines of code…`,
   });
-  await delay(180);
 
   onProgress?.({
     phase: 'life',
@@ -194,7 +195,6 @@ export async function fetchGitHubProfileWithProgress(
     headline: 'Infusing Commuter Life',
     detail: 'Aligning astronomical solar angles and dispatching transit links…',
   });
-  await delay(160);
 
   // The events feed is not available on this path, so activity counters are
   // derived from push dates instead of being invented.

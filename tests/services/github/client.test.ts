@@ -150,7 +150,9 @@ describe('fetchGitHubProfileWithProgress — direct fallback', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(String(fetchMock.mock.calls[0][0])).toBe('/api/github/ada');
-    expect(String(fetchMock.mock.calls[1][0]).startsWith('https://api.github.com/users/')).toBe(true);
+    expect(String(fetchMock.mock.calls[1][0]).startsWith('https://api.github.com/users/')).toBe(
+      true
+    );
     expect(String(fetchMock.mock.calls[1][0])).toBe('https://api.github.com/users/ada');
     expect(String(fetchMock.mock.calls[2][0])).toContain('/users/ada/repos?');
 
@@ -185,7 +187,9 @@ describe('fetchGitHubProfileWithProgress — direct fallback', () => {
     const result = await fetchGitHubProfileWithProgress('ada');
 
     expect(String(fetchMock.mock.calls[0][0])).toBe('/api/github/ada');
-    expect(String(fetchMock.mock.calls[1][0]).startsWith('https://api.github.com/users/')).toBe(true);
+    expect(String(fetchMock.mock.calls[1][0]).startsWith('https://api.github.com/users/')).toBe(
+      true
+    );
     expect(result.source).toBe('mixed');
     expect(result.repos).toHaveLength(1);
   });
@@ -281,8 +285,31 @@ describe('fetchGitHubProfileWithProgress — username handling', () => {
     }
   });
 
-  it.each(['', '   ', '\n\t'])('rejects an empty username %j without fetching', async (username) => {
-    await expect(fetchGitHubProfileWithProgress(username)).rejects.toThrow(/username/i);
-    expect(fetchMock).not.toHaveBeenCalled();
+  it.each(['', '   ', '\n\t'])(
+    'rejects an empty username %j without fetching',
+    async (username) => {
+      await expect(fetchGitHubProfileWithProgress(username)).rejects.toThrow(/username/i);
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
+});
+
+describe('profile fetch safeguards', () => {
+  it('does not start a direct request after cancellation', async () => {
+    const controller = new AbortController();
+    fetchMock.mockImplementationOnce(async () => {
+      controller.abort();
+      throw controller.signal.reason;
+    });
+    await expect(
+      fetchGitHubProfileWithProgress('ada', undefined, undefined, controller)
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('excludes private repositories in the direct fallback', async () => {
+    useDirectRouter({ repos: [directRepo(), directRepo({ id: 102, private: true })] });
+    const payload = await fetchGitHubProfileWithProgress('ada');
+    expect(payload.repos.map((r) => r.id)).toEqual([101]);
   });
 });

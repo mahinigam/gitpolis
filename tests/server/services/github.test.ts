@@ -231,6 +231,12 @@ describe('fetchGitHubProfileForCity — upstream errors', () => {
 });
 
 describe('fetchGitHubProfileForCity — mapping', () => {
+  it('excludes private repositories before enriching a public city', async () => {
+    installRouter({ repos: [rawRepo(), rawRepo({ id: 102, private: true })] });
+    const payload = await service.fetchGitHubProfileForCity('ada');
+    expect(payload.repos.map((repo) => repo.id)).toEqual([101]);
+  });
+
   it('maps the profile and repositories to the domain shape', async () => {
     installRouter();
 

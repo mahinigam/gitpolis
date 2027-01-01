@@ -145,6 +145,7 @@ export function resolveCityBiome(
 export function analyzeCircadianRhythm(payload: GitHubProfilePayload): CircadianProfile {
   const hours: number[] = [];
   for (const repo of payload.repos) {
+    if (repo.commitsSource === 'synthetic') continue;
     for (const c of repo.commits || []) {
       const d = new Date(c.date);
       if (Number.isFinite(d.getTime())) {

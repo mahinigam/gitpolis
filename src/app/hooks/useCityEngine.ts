@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { HoverInfo, RideTarget, SelectionState } from '../../domain/city/types';
-import { CitySceneEngine } from '../../engine/CityScene';
+import type { CitySceneEngine } from '../../engine/CityScene';
 
 export interface CityEngineController {
   engineRef: RefObject<CitySceneEngine | null>;
   engineVersion: number;
+  autoOrbit: boolean;
+  unavailable: boolean;
   hoverInfo: HoverInfo | null;
   selection: SelectionState | null;
   highlightedLanguage: string | null;
@@ -20,7 +22,16 @@ export interface CityEngineController {
  * Owns the Three.js engine lifecycle and the selection/hover UI state that is
  * driven by it. Mounting and disposal are tied to the host element.
  */
-export function useCityEngine(hostRef: RefObject<HTMLDivElement | null>): CityEngineController {
+export function useCityEngine(
+  hostRef: RefObject<HTMLDivElement | null>,
+  onSceneSelect?: () => void
+): CityEngineController {
+  const [autoOrbit, setAutoOrbit] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  const sceneSelect = useRef(onSceneSelect);
+  useEffect(() => {
+    sceneSelect.current = onSceneSelect;
+  }, [onSceneSelect]);
   const engineRef = useRef<CitySceneEngine | null>(null);
   const [engineVersion, setEngineVersion] = useState(0);
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
@@ -29,17 +40,35 @@ export function useCityEngine(hostRef: RefObject<HTMLDivElement | null>): CityEn
   const [rideTarget, setRideTargetState] = useState<RideTarget>('none');
 
   useEffect(() => {
-    if (!hostRef.current) return;
-    const engine = new CitySceneEngine(hostRef.current, {
-      onHover: setHoverInfo,
-      onSelect: setSelection,
-      onRideChange: setRideTargetState,
-    });
-    engineRef.current = engine;
-    setEngineVersion((v) => v + 1);
+    const host = hostRef.current;
+    if (!host) return;
+    let cancelled = false;
+    // The form and network requests can start before Three.js is available.
+    // Cleanup can run while the module is still in flight, including in StrictMode.
+    void import('../../engine/CityScene')
+      .then(({ CitySceneEngine }) => {
+        if (cancelled) return;
+        engineRef.current = new CitySceneEngine(host, {
+          onHover: setHoverInfo,
+          onSelect: (next) => {
+            sceneSelect.current?.();
+            setSelection(next);
+          },
+          onRideChange: setRideTargetState,
+          onOrbitChange: setAutoOrbit,
+        });
+        setUnavailable(false);
+        setEngineVersion((v) => v + 1);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.warn('3D renderer unavailable', error);
+        setUnavailable(true);
+      });
 
     return () => {
-      engine.dispose();
+      cancelled = true;
+      engineRef.current?.dispose();
       engineRef.current = null;
     };
   }, [hostRef]);
@@ -64,6 +93,8 @@ export function useCityEngine(hostRef: RefObject<HTMLDivElement | null>): CityEn
   return {
     engineRef,
     engineVersion,
+    autoOrbit,
+    unavailable,
     hoverInfo,
     selection,
     highlightedLanguage,

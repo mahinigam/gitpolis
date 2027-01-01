@@ -270,13 +270,15 @@ async function buildProfile(
     );
     if (allReposRes.ok && Array.isArray(allReposRes.data)) {
       rawRepos = allReposRes.data;
+    } else if (!firstReposRes.ok || user.publicRepos > 0) {
+      throw new GitHubServiceError('Could not load public repositories. Please try again.', 502);
     }
   }
 
   // Deduplicate by repo ID
   const dedupMap = new Map<number, any>();
   for (const r of rawRepos) {
-    if (r && typeof r.id === 'number') dedupMap.set(r.id, r);
+    if (r && !r.private && typeof r.id === 'number') dedupMap.set(r.id, r);
   }
   rawRepos = Array.from(dedupMap.values());
 

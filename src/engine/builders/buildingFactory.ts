@@ -646,7 +646,7 @@ function buildTowerCrane(height: number): { root: THREE.Group; jib: THREE.Group 
   return { root, jib };
 }
 
-export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBuilding {
+export function createProceduralBuilding(blueprint: BuildingBlueprint, compact=false): BuiltBuilding {
   const rng = new SeededRNG(blueprint.seed);
   const style = ARCHITECTURAL_STYLES[blueprint.styleId];
   const group = new THREE.Group();
@@ -659,8 +659,40 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
 
   const { width: w, depth: d, height: h, archetype } = blueprint;
 
-  const secondaryMat = makeSolidMat(style.secondaryWall, 0.62, style.metalness * 0.8);
   const roofMat = makeSolidMat(style.roofColor, 0.56, Math.min(0.6, style.metalness + 0.15));
+  const mainFacadeMat = createTiledFacadeMaterial(blueprint, w / 2.2, h / 3.4, windowMaterials);
+
+  let radarDish: THREE.Object3D | undefined;
+
+  let craneJib: THREE.Object3D | undefined;
+  let pulseRing: THREE.Mesh | undefined;
+  if (compact) {
+    // Two draws per building. Preserve the roofline even when details are culled.
+    const round = /dome|rotunda|observatory|honeycomb/.test(archetype);
+    const pitched = /gabled|hall|arcade|spire/.test(archetype);
+    const crown = Math.min(h * 0.32, Math.min(w, d) * 0.45);
+    const cap = round || pitched ? crown : h * rng.range(0.08, 0.36);
+    const base = h - cap;
+    addBox(group, w, base, d, 0, base / 2, 0, mainFacadeMat, false);
+    if (round || pitched) {
+      const roof = new THREE.Mesh(
+        round
+          ? new THREE.SphereGeometry(1, 8, 4, 0, 2 * Math.PI, 0, Math.PI / 2)
+          : new THREE.ConeGeometry(Math.SQRT2, 1, 4),
+        roofMat
+      );
+      roof.scale.set(w * 0.5, cap, d * 0.5);
+      roof.position.y = base + (round ? 0 : cap / 2);
+      roof.rotation.y = Math.PI / 4;
+      group.add(roof);
+    } else {
+      const inset = rng.range(0.54, 0.96);
+      addBox(group, w * inset, cap, d * inset, 0, base + cap / 2, 0, roofMat, false);
+    }
+    return finishBuilding();
+  }
+
+  const secondaryMat = makeSolidMat(style.secondaryWall, 0.62, style.metalness * 0.8);
   const trimMat = makeSolidMat('#eceae4', 0.55, 0.15);
   const darkMetalMat = makeSolidMat('#303842', 0.44, 0.62);
   const brassMat = makeSolidMat('#cfa255', 0.32, 0.72);
@@ -672,11 +704,7 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
     opacity: 0.78,
   });
 
-  const mainFacadeMat = createTiledFacadeMaterial(blueprint, w / 2.2, h / 3.4, windowMaterials);
-
   let topY = h;
-  let radarDish: THREE.Object3D | undefined;
-
   switch (archetype) {
     case 'glass_terrace': {
       const podiumH = Math.min(1.5, h * 0.22);
@@ -712,7 +740,12 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
       const offZ = rng.range(-d * 0.12, d * 0.12);
       const upperW = w * 0.64;
       const upperD = d * 0.64;
-      const upperFacade = createTiledFacadeMaterial(blueprint, upperW / 2.2, upperH / 3.2, windowMaterials);
+      const upperFacade = createTiledFacadeMaterial(
+        blueprint,
+        upperW / 2.2,
+        upperH / 3.2,
+        windowMaterials
+      );
       addBox(group, upperW, upperH, upperD, offX, podiumH + midH + upperH / 2, offZ, upperFacade);
       addBox(group, upperW + 0.18, 0.16, upperD + 0.18, offX, h + 0.08, offZ, roofMat);
 
@@ -730,7 +763,10 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
       const colCount = 4;
       for (let i = 0; i < colCount; i++) {
         const cx = -w * 0.34 + (w * 0.68 * i) / (colCount - 1);
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, Math.min(2.2, baseH * 0.5), 8), trimMat);
+        const col = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.09, 0.11, Math.min(2.2, baseH * 0.5), 8),
+          trimMat
+        );
         col.position.set(cx, 0.4 + Math.min(1.1, baseH * 0.25), d * 0.49);
         col.castShadow = true;
         group.add(col);
@@ -875,7 +911,12 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
       for (let t = 0; t < tiers; t++) {
         const frac = t === 0 ? 0.42 : t === 1 ? 0.3 : t === 2 ? 0.18 : 0.1;
         const th = h * frac;
-        const tierMat = createTiledFacadeMaterial(blueprint, currW / 2.1, th / 3.0, windowMaterials);
+        const tierMat = createTiledFacadeMaterial(
+          blueprint,
+          currW / 2.1,
+          th / 3.0,
+          windowMaterials
+        );
 
         addBox(group, currW, th, currD, 0, currY + th / 2, 0, tierMat);
         addBox(group, currW + 0.16, 0.18, currD + 0.16, 0, currY + th, 0, secondaryMat);
@@ -899,7 +940,10 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
         currD *= 0.76;
       }
 
-      const obelisk = new THREE.Mesh(new THREE.ConeGeometry(Math.min(currW, currD) * 0.32, 1.35, 4), brassMat);
+      const obelisk = new THREE.Mesh(
+        new THREE.ConeGeometry(Math.min(currW, currD) * 0.32, 1.35, 4),
+        brassMat
+      );
       obelisk.position.set(0, currY + 0.68, 0);
       obelisk.rotation.y = Math.PI / 4;
       obelisk.castShadow = true;
@@ -973,8 +1017,26 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
       roofMesh.receiveShadow = true;
       group.add(roofMesh);
 
-      addBox(group, w * 0.28, roofH * 0.48, 0.55, w * 0.14, wallH + roofH * 0.35, d * 0.32, trimMat);
-      addBox(group, 0.32, roofH * 0.85, 0.32, -w * 0.24, wallH + roofH * 0.62, -d * 0.2, secondaryMat);
+      addBox(
+        group,
+        w * 0.28,
+        roofH * 0.48,
+        0.55,
+        w * 0.14,
+        wallH + roofH * 0.35,
+        d * 0.32,
+        trimMat
+      );
+      addBox(
+        group,
+        0.32,
+        roofH * 0.85,
+        0.32,
+        -w * 0.24,
+        wallH + roofH * 0.62,
+        -d * 0.2,
+        secondaryMat
+      );
 
       topY = wallH + roofH;
       break;
@@ -985,11 +1047,19 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
       const floors = Math.max(2, Math.min(6, Math.round(h / 1.4)));
       const floorH = h / floors;
 
-      const curvedMat = createTiledFacadeMaterial(blueprint, 4, Math.max(1, floors / 2), windowMaterials);
+      const curvedMat = createTiledFacadeMaterial(
+        blueprint,
+        4,
+        Math.max(1, floors / 2),
+        windowMaterials
+      );
 
       for (let i = 0; i < floors; i++) {
         const r = radius * (i === floors - 1 ? 0.86 : 1.0);
-        const core = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.92, r * 0.92, floorH * 0.82, 20), curvedMat);
+        const core = new THREE.Mesh(
+          new THREE.CylinderGeometry(r * 0.92, r * 0.92, floorH * 0.82, 20),
+          curvedMat
+        );
         core.position.set(0, i * floorH + floorH * 0.45, 0);
         core.castShadow = true;
         core.receiveShadow = true;
@@ -1019,7 +1089,16 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
     case 'control_tower': {
       const baseH = Math.min(2.2, h * 0.34);
       addBox(group, w * 0.96, baseH * 0.55, d * 0.9, 0, baseH * 0.275, 0, secondaryMat);
-      addBox(group, w * 0.52, baseH * 0.45, d * 0.72, -w * 0.2, baseH * 0.77, 0, makeSolidMat(style.accentColor, 0.5, 0.4));
+      addBox(
+        group,
+        w * 0.52,
+        baseH * 0.45,
+        d * 0.72,
+        -w * 0.2,
+        baseH * 0.77,
+        0,
+        makeSolidMat(style.accentColor, 0.5, 0.4)
+      );
 
       const shaftH = Math.max(2.0, h - baseH - 1.1);
       const shaft = new THREE.Mesh(
@@ -1071,7 +1150,10 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
       const rBase = Math.min(w, d) * 0.48;
       const lowerH = h * 0.72;
       const upperH = h * 0.28;
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(rBase * 0.92, rBase, lowerH, 8), mainFacadeMat);
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(rBase * 0.92, rBase, lowerH, 8),
+        mainFacadeMat
+      );
       body.position.y = lowerH / 2;
       body.castShadow = true;
       body.receiveShadow = true;
@@ -1079,18 +1161,27 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
 
       // Steel collar rings
       for (const f of [0.35, 0.72]) {
-        const ring = new THREE.Mesh(new THREE.CylinderGeometry(rBase * 0.99, rBase * 0.99, 0.16, 8), secondaryMat);
+        const ring = new THREE.Mesh(
+          new THREE.CylinderGeometry(rBase * 0.99, rBase * 0.99, 0.16, 8),
+          secondaryMat
+        );
         ring.position.y = h * f;
         group.add(ring);
       }
 
       // Faceted crystalline crown
-      const prism = new THREE.Mesh(new THREE.CylinderGeometry(rBase * 0.56, rBase * 0.88, upperH, 8), glassMat);
+      const prism = new THREE.Mesh(
+        new THREE.CylinderGeometry(rBase * 0.56, rBase * 0.88, upperH, 8),
+        glassMat
+      );
       prism.position.y = lowerH + upperH / 2;
       prism.castShadow = true;
       group.add(prism);
 
-      const apex = new THREE.Mesh(new THREE.ConeGeometry(rBase * 0.56, 1.35, 8), makeBeaconMat('#818cf8', beaconMaterials));
+      const apex = new THREE.Mesh(
+        new THREE.ConeGeometry(rBase * 0.56, 1.35, 8),
+        makeBeaconMat('#818cf8', beaconMaterials)
+      );
       apex.position.y = h + 0.68;
       group.add(apex);
       topY = h + 1.35;
@@ -1102,9 +1193,21 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
       const h1 = h * 0.58;
       const h2 = h * 0.42;
       addBox(group, w * 0.96, h1, d * 0.92, 0, h1 / 2, 0, mainFacadeMat);
-      addBox(group, w * 0.66, h2, d * 0.72, -w * 0.14, h1 + h2 / 2, 0, createTiledFacadeMaterial(blueprint, 2, 2, windowMaterials));
+      addBox(
+        group,
+        w * 0.66,
+        h2,
+        d * 0.72,
+        -w * 0.14,
+        h1 + h2 / 2,
+        0,
+        createTiledFacadeMaterial(blueprint, 2, 2, windowMaterials)
+      );
       // Diagonal glowing accent fin slicing the skyline
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(w * 0.85, 0.22, d * 0.24), makeBeaconMat('#a855f7', beaconMaterials));
+      const fin = new THREE.Mesh(
+        new THREE.BoxGeometry(w * 0.85, 0.22, d * 0.24),
+        makeBeaconMat('#a855f7', beaconMaterials)
+      );
       fin.position.set(w * 0.08, h + 0.28, 0);
       fin.rotation.z = -0.28;
       group.add(fin);
@@ -1126,7 +1229,10 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
       rightWing.rotation.z = -0.22;
 
       // Glowing sky-blue central spine
-      const spine = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, d * 0.94), makeBeaconMat('#38bdf8', beaconMaterials));
+      const spine = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.42, d * 0.94),
+        makeBeaconMat('#38bdf8', beaconMaterials)
+      );
       spine.position.set(0, coreH + 0.24, 0);
       group.add(spine);
       topY = coreH + 0.78;
@@ -1155,7 +1261,16 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
 
       // Dormer windows
       for (const sx of [-w * 0.22, w * 0.22]) {
-        addBox(group, 0.36, mansardH * 0.55, 0.42, sx, arcadeH + mainH + mansardH * 0.5, d * 0.36, trimMat);
+        addBox(
+          group,
+          0.36,
+          mansardH * 0.55,
+          0.42,
+          sx,
+          arcadeH + mainH + mansardH * 0.5,
+          d * 0.36,
+          trimMat
+        );
       }
       topY = arcadeH + mainH + 0.16 + mansardH;
       break;
@@ -1177,11 +1292,17 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
         hex.receiveShadow = true;
         group.add(hex);
 
-        const cap = new THREE.Mesh(new THREE.CylinderGeometry(rHex * 1.06, rHex * 1.06, 0.14, 6), roofMat);
+        const cap = new THREE.Mesh(
+          new THREE.CylinderGeometry(rHex * 1.06, rHex * 1.06, 0.14, 6),
+          roofMat
+        );
         cap.position.set(ox, oh + 0.07, oz);
         group.add(cap);
 
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(rHex * 0.72, 0.05, 6, 6), amethystBeacon);
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(rHex * 0.72, 0.05, 6, 6),
+          amethystBeacon
+        );
         ring.rotation.x = Math.PI / 2;
         ring.position.set(ox, oh + 0.22, oz);
         group.add(ring);
@@ -1197,12 +1318,18 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
       const rCol = Math.min(w, d) * 0.44;
       const bodyH = h * 0.82;
       addBox(group, w * 0.96, 0.4, d * 0.96, 0, 0.2, 0, brassMat);
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(rCol * 0.88, rCol, bodyH, 12), mainFacadeMat);
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(rCol * 0.88, rCol, bodyH, 12),
+        mainFacadeMat
+      );
       shaft.position.y = 0.4 + bodyH / 2;
       shaft.castShadow = true;
       group.add(shaft);
 
-      const cornice = new THREE.Mesh(new THREE.CylinderGeometry(rCol * 1.04, rCol * 0.96, 0.22, 12), brassMat);
+      const cornice = new THREE.Mesh(
+        new THREE.CylinderGeometry(rCol * 1.04, rCol * 0.96, 0.22, 12),
+        brassMat
+      );
       cornice.position.y = 0.4 + bodyH + 0.11;
       group.add(cornice);
 
@@ -1211,7 +1338,10 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
       const r1 = new THREE.Mesh(new THREE.TorusGeometry(rCol * 0.75, 0.055, 8, 24), brassMat);
       const r2 = new THREE.Mesh(new THREE.TorusGeometry(rCol * 0.58, 0.045, 8, 24), brassMat);
       r2.rotation.y = Math.PI / 2;
-      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), makeBeaconMat('#fde68a', beaconMaterials));
+      const core = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.32, 0),
+        makeBeaconMat('#fde68a', beaconMaterials)
+      );
       astrolabe.add(r1, r2, core);
       group.add(astrolabe);
       spinningProps.push(astrolabe);
@@ -1253,12 +1383,25 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
       group.add(dome);
 
       // Telescope slit stripe
-      addBox(group, 0.14, domeR * 0.85, domeR * 1.25, -w * 0.14, wingH + 0.16 + domeR * 0.45, 0, darkMetalMat, false);
+      addBox(
+        group,
+        0.14,
+        domeR * 0.85,
+        domeR * 1.25,
+        -w * 0.14,
+        wingH + 0.16 + domeR * 0.45,
+        0,
+        darkMetalMat,
+        false
+      );
 
       // Secondary rotating parabolic radio dish
       const dishGroup = new THREE.Group();
       dishGroup.position.set(w * 0.24, wingH + 0.65, 0);
-      const dish = new THREE.Mesh(new THREE.ConeGeometry(domeR * 0.62, 0.42, 12, 1, true), makeBeaconMat('#34d399', beaconMaterials));
+      const dish = new THREE.Mesh(
+        new THREE.ConeGeometry(domeR * 0.62, 0.42, 12, 1, true),
+        makeBeaconMat('#34d399', beaconMaterials)
+      );
       dish.rotation.x = Math.PI * 0.72;
       dishGroup.add(dish);
       group.add(dishGroup);
@@ -1271,7 +1414,10 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
     case 'data_rotunda': {
       // SQL / GraphQL / Prisma — Armored cylindrical drum vault with glowing data index rings
       const rad = Math.min(w, d) * 0.47;
-      const drum = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 1.03, h * 0.88, 18), mainFacadeMat);
+      const drum = new THREE.Mesh(
+        new THREE.CylinderGeometry(rad, rad * 1.03, h * 0.88, 18),
+        mainFacadeMat
+      );
       drum.position.y = (h * 0.88) / 2;
       drum.castShadow = true;
       drum.receiveShadow = true;
@@ -1286,7 +1432,10 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
         group.add(ring);
       }
 
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.88, rad * 1.04, 0.32, 18), roofMat);
+      const cap = new THREE.Mesh(
+        new THREE.CylinderGeometry(rad * 0.88, rad * 1.04, 0.32, 18),
+        roofMat
+      );
       cap.position.y = h * 0.88 + 0.16;
       group.add(cap);
       topY = h * 0.88 + 0.34;
@@ -1296,7 +1445,10 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
     case 'obsidian_citadel': {
       // Solidity / Move / Cairo — Tapered dark basalt prism inlaid with gold + floating halo
       const rBasalt = Math.min(w, d) * 0.56;
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(rBasalt * 0.66, rBasalt, h * 0.86, 4), mainFacadeMat);
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(rBasalt * 0.66, rBasalt, h * 0.86, 4),
+        mainFacadeMat
+      );
       shaft.rotation.y = Math.PI / 4;
       shaft.position.y = (h * 0.86) / 2;
       shaft.castShadow = true;
@@ -1309,7 +1461,10 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
       crown.position.y = h * 0.86 + 0.62;
       group.add(crown);
 
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(rBasalt * 0.72, 0.065, 8, 24), makeBeaconMat('#fbbf24', beaconMaterials));
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(rBasalt * 0.72, 0.065, 8, 24),
+        makeBeaconMat('#fbbf24', beaconMaterials)
+      );
       halo.rotation.x = Math.PI / 2;
       halo.position.y = h * 0.86 + 0.95;
       group.add(halo);
@@ -1439,7 +1594,6 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
   addOvergrowthMoss(group, w, h, d, blueprint.overgrowth, rng);
 
   // Active construction crane
-  let craneJib: THREE.Object3D | undefined;
   if (blueprint.hasCrane) {
     const crane = buildTowerCrane(h);
     crane.root.position.set(w * 0.16, topY - 0.1, -d * 0.12);
@@ -1448,7 +1602,6 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
   }
 
   // Rising glowing commit-pulse ring
-  let pulseRing: THREE.Mesh | undefined;
   if (blueprint.hasPulseBeacon) {
     const ringGeo = new THREE.RingGeometry(Math.max(w, d) * 0.56, Math.max(w, d) * 0.68, 32);
     const ringMat = new THREE.MeshBasicMaterial({
@@ -1463,46 +1616,50 @@ export function createProceduralBuilding(blueprint: BuildingBlueprint): BuiltBui
     group.add(pulseRing);
   }
 
-  // Dedicated per-building City Lens collar (hidden in 'architecture' lens, luminous in analytics lenses)
-  const lensCollar = new THREE.Mesh(
-    new THREE.BoxGeometry(w * 1.07, 0.24, d * 1.07),
-    new THREE.MeshBasicMaterial({
-      color: '#10b981',
-      transparent: true,
-      opacity: 0,
-    })
-  );
-  lensCollar.position.set(0, 0.14, 0);
-  lensCollar.visible = false;
-  group.add(lensCollar);
+  return finishBuilding();
 
-  // Tag all descendant meshes with building & district IDs
-  group.traverse((obj) => {
-    obj.userData.buildingId = blueprint.id;
-    obj.userData.districtId = blueprint.districtId;
-  });
+  function finishBuilding(): BuiltBuilding {
+    // Dedicated per-building City Lens collar (hidden in 'architecture' lens, luminous in analytics lenses)
+    const lensCollar = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 1.07, 0.24, d * 1.07),
+      new THREE.MeshBasicMaterial({
+        color: '#10b981',
+        transparent: true,
+        opacity: 0,
+      })
+    );
+    lensCollar.position.set(0, 0.14, 0);
+    lensCollar.visible = false;
+    group.add(lensCollar);
 
-  group.position.set(blueprint.worldX, 0, blueprint.worldZ);
-  group.rotation.y = blueprint.rotation;
+    // Tag all descendant meshes with building & district IDs
+    group.traverse((obj) => {
+      obj.userData.buildingId = blueprint.id;
+      obj.userData.districtId = blueprint.districtId;
+    });
 
-  // Convert local steam origins into approximate world positions for the life system
-  const worldSteamOrigins = steamOrigins.map((local) => {
-    const v = local.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), blueprint.rotation);
-    v.x += blueprint.worldX;
-    v.z += blueprint.worldZ;
-    return v;
-  });
+    group.position.set(blueprint.worldX, 0, blueprint.worldZ);
+    group.rotation.y = blueprint.rotation;
 
-  return {
-    group,
-    blueprint,
-    windowMaterials,
-    beaconMaterials,
-    craneJib,
-    radarDish,
-    spinningProps,
-    pulseRing,
-    lensCollar,
-    steamOrigins: worldSteamOrigins,
-  };
+    // Convert local steam origins into approximate world positions for the life system
+    const worldSteamOrigins = steamOrigins.map((local) => {
+      const v = local.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), blueprint.rotation);
+      v.x += blueprint.worldX;
+      v.z += blueprint.worldZ;
+      return v;
+    });
+
+    return {
+      group,
+      blueprint,
+      windowMaterials,
+      beaconMaterials,
+      craneJib,
+      radarDish,
+      spinningProps,
+      pulseRing,
+      lensCollar,
+      steamOrigins: worldSteamOrigins,
+    };
+  }
 }
