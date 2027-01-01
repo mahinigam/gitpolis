@@ -1,14 +1,11 @@
-# GitPolis
-
-![GitPolis logo](./public/favicon.png)
+<h1 align="center">
+  <img src="./public/favicon.svg" width="40" height="40" alt="GitPolis logo" align="absmiddle" />
+  GitPolis
+</h1>
 
 <p align="center">
   <a href="https://gitpolis-tau.vercel.app">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="./assets/gitpolis-dark.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="./assets/gitpolis-light.svg" />
-      <img alt="GitPolis" src="./assets/gitpolis-light.svg" width="100%" />
-    </picture>
+    <img alt="GitPolis harbor island illustration" src="./public/gitpolis-social-card.png" width="100%" />
   </a>
 </p>
 
