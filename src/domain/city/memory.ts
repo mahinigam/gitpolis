@@ -6,6 +6,7 @@ interface Plot {
   stars: number;
   pushed: number;
   archived: boolean;
+  language?: string;
 }
 export interface Visit {
   account: string;
@@ -60,13 +61,27 @@ export function recordVisit(
     const pushed = Date.parse(r.pushedAt);
     const stars = r.stargazersCount;
     const notes: string[] = [];
+    if (previous && r.publishedRelease) {
+      const time = Date.parse(r.publishedRelease.publishedAt);
+      if (time > previous.fetched && time <= fetched)
+        notes.push('Release ' + r.publishedRelease.tag);
+    }
     if (old) {
+      if (old.language && r.language && old.language !== r.language)
+        notes.push('Now ' + r.language);
       if (r.archived !== old.archived) notes.push(r.archived ? 'Archived' : 'Reopened');
       if (pushed > old.pushed) notes.push('New push');
       if (stars > old.stars) notes.push('+' + (stars - old.stars) + ' stars');
     } else if (previous && Date.parse(r.createdAt) > previous.fetched) notes.push('New repository');
     if (notes.length) changes.push({ id: d.id, note: notes.join(' · ') });
-    return { id: r.id, slot: d.slot ?? index, stars, pushed, archived: r.archived };
+    return {
+      id: r.id,
+      language: r.language ?? undefined,
+      slot: d.slot ?? index,
+      stars,
+      pushed,
+      archived: r.archived,
+    };
   });
   try {
     const rest = readVisits()

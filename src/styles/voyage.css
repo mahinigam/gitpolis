@@ -763,3 +763,81 @@
   display: grid;
   place-items: center;
 }
+
+.gp-departures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 5px 0 15px;
+}
+.gp-sheet .gp-departures button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-height: 75px;
+  border: 1px solid #fff2;
+  border-radius: 14px;
+  background: linear-gradient(115deg, #31455b, #213449);
+  padding: 12px;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: left;
+}
+.gp-departures svg {
+  color: #ffcf82;
+  width: 21px;
+  height: 21px;
+}
+.gp-departures button:nth-child(3n + 2) svg {
+  color: #8edecb;
+}
+.gp-departures button:nth-child(3n) svg {
+  color: #ff9775;
+}
+.gp-sheet .gp-departures button:is(:hover, :focus-visible) {
+  background: #43536a;
+  border-color: var(--brass);
+}
+.gp-pad {
+  display: grid;
+  position: absolute;
+  bottom: 115px;
+  left: var(--gutter);
+  gap: 4px;
+  grid-template-columns: repeat(3, 44px);
+  pointer-events: auto;
+}
+.gp-pad .gp-icon {
+  background: #122338ed;
+  border: 1px solid #fff4;
+  touch-action: none;
+  user-select: none;
+  width: 44px;
+  height: 44px;
+}
+.gp-pad .gp-icon:active {
+  background: #b44722;
+}
+.gp-pad button:first-child {
+  grid-column: 2;
+}
+.gp-pad button:nth-child(2) {
+  grid-column: 1;
+}
+.gp-pad button:nth-child(5) {
+  grid-area: 1/3;
+}
+.gp-pad button:nth-child(6) {
+  grid-area: 1/1;
+}
+.gp-ferry > div {
+  overflow: hidden;
+  min-width: 0;
+}
+.gp-ferry small {
+  white-space: normal;
+}
+.gp-ferry .gp-icon {
+  flex-shrink: 0;
+}

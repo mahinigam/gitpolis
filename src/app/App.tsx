@@ -161,6 +161,9 @@ export function App() {
     engineRef.current?.setCrossing(isLoading);
   }, [isLoading, engineVersion, engineRef]);
 
+  useEffect(() => {
+    engineRef.current?.setChanges?.(changes);
+  }, [changes, engineRef, engineVersion, blueprint]);
   // A choice made during the flight overrides the recommendation for this visit.
   // Shared views are restored afterwards, unless the visitor changed the light.
   useEffect(() => {
@@ -719,6 +722,7 @@ export function App() {
         rideTarget === 'none' && (
           <div className="gp-inspector">
             <InspectorDrawer
+              ring={() => engineRef.current?.ringBell()}
               blueprint={blueprint}
               decisionPlan={decisionPlan}
               selection={selection}

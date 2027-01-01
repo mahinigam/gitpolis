@@ -1,14 +1,7 @@
 import type { MunicipalZone } from '../decision/types';
 
 export type CommitCategory =
-  | 'feat'
-  | 'fix'
-  | 'refactor'
-  | 'docs'
-  | 'test'
-  | 'release'
-  | 'chore'
-  | 'init';
+  'feat' | 'fix' | 'refactor' | 'docs' | 'test' | 'release' | 'chore' | 'init';
 
 export type StyleId =
   | 'typescript_glass'
@@ -94,11 +87,7 @@ export interface FrameworkSignature {
   description: string;
 }
 
-export type BiomeId =
-  | 'botanical_atoll'
-  | 'nordic_fjord'
-  | 'venetian_canals'
-  | 'basalt_harbor';
+export type BiomeId = 'botanical_atoll' | 'nordic_fjord' | 'venetian_canals' | 'basalt_harbor';
 
 export interface CityBiome {
   id: BiomeId;
@@ -116,11 +105,7 @@ export interface CityBiome {
   foamColor: string;
 }
 
-export type CircadianRhythmId =
-  | 'night_owl'
-  | 'early_bird'
-  | 'twilight_crafter'
-  | 'steady_day';
+export type CircadianRhythmId = 'night_owl' | 'early_bird' | 'twilight_crafter' | 'steady_day';
 
 export interface CircadianProfile {
   rhythm: CircadianRhythmId;
@@ -140,7 +125,20 @@ export interface ArchitecturalDnaItem {
 }
 
 export type CityLens = 'architecture' | 'vitality' | 'prestige' | 'tech_debt';
-export type RideTarget = 'none' | 'canal_boat' | 'sailboat' | 'seabird';
+export type RideTarget =
+  | 'walk'
+  | 'drone'
+  | 'cinema'
+  | 'rooftop'
+  | 'room'
+  | 'revisit'
+  | 'train'
+  | 'citizen'
+  | 'delivery'
+  | 'none'
+  | 'canal_boat'
+  | 'sailboat'
+  | 'seabird';
 export type PostcardPreset = 'current' | 'golden' | 'night' | 'blueprint';
 
 export type DistrictVitality = 'active' | 'thriving' | 'dormant' | 'heritage';
@@ -214,6 +212,7 @@ export interface GitHubCommitData {
 }
 
 export interface GitHubRepoData {
+  publishedRelease?: { tag: string; publishedAt: string };
   id: number;
   name: string;
   fullName: string;

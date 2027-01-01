@@ -545,6 +545,7 @@ export function buildCityEnvironment(
     const angle = Math.atan2(dx, dz);
 
     const tex = roadBaseTex.clone();
+    tex.userData.road=true;
     tex.needsUpdate = true;
     tex.repeat.set(1, Math.max(1, length / 6));
 

@@ -355,7 +355,10 @@ async function fetchGitHubProfileForCity(rawUsername, token) {
   return buildProfile(username, token);
 }
 async function buildProfile(username, token) {
-  const userRes = await ghFetch(`https://api.github.com/users/${encodeURIComponent(username)}`, token);
+  const userRes = await ghFetch(
+    `https://api.github.com/users/${encodeURIComponent(username)}`,
+    token
+  );
   let latestRateLimit = userRes.rateLimit ?? null;
   if (!userRes.ok || !userRes.data) {
     if (userRes.status === 404) {
@@ -441,6 +444,7 @@ async function buildProfile(username, token) {
   }
   rawRepos = Array.from(dedupMap.values());
   const events = eventsRes.ok && Array.isArray(eventsRes.data) ? eventsRes.data : [];
+  const releases = /* @__PURE__ */ new Map();
   const eventCommitsByRepo = /* @__PURE__ */ new Map();
   let recentPushCount = 0;
   let lastActivityAt = u.updated_at || u.created_at;
@@ -448,6 +452,13 @@ async function buildProfile(username, token) {
     lastActivityAt = events[0].created_at;
   }
   for (const ev of events) {
+    if (ev.type === "ReleaseEvent" && ev.payload?.action === "published") {
+      const release = ev.payload.release;
+      const key = typeof ev.repo?.name === "string" ? ev.repo.name.toLowerCase() : "";
+      if (key && release?.draft === false && release.prerelease === false && typeof release.tag_name === "string" && release.tag_name.length <= 80 && typeof release.published_at === "string" && Number.isFinite(Date.parse(release.published_at)) && !releases.has(key)) {
+        releases.set(key, { tag: release.tag_name, publishedAt: release.published_at });
+      }
+    }
     if (ev.type === "PushEvent") {
       recentPushCount++;
       const repoName = ev.repo?.name;
@@ -517,13 +528,16 @@ async function buildProfile(username, token) {
       const linkEstimate = parseLastPageFromLink(deep.commitsRes.linkHeader, commitsPerRepo);
       totalCommitEstimate = linkEstimate ? Math.max(commits.length, linkEstimate) : commits.length;
     }
-    return mapRawRepository(repo, {
+    const mapped = mapRawRepository(repo, {
       languages: deep?.langsRes.ok && deep.langsRes.data ? deep.langsRes.data : void 0,
       commits,
       totalCommitEstimate,
       eventCommits: eventCommitsByRepo.get(fullName.toLowerCase()),
       authorFallback: user.login
     });
+    const release = releases.get(fullName.toLowerCase());
+    if (release) mapped.publishedRelease = release;
+    return mapped;
   });
   for (const repo of repos) {
     if (new Date(repo.pushedAt).getTime() > new Date(lastActivityAt).getTime()) {
@@ -592,8 +606,8 @@ var BASE_SECURITY_HEADERS = {
 var PRODUCTION_CSP = [
   "default-src 'self'",
   "script-src 'self' https://va.vercel-scripts.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com data:",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
   "img-src 'self' data: blob: https://avatars.githubusercontent.com https://raw.githubusercontent.com",
   "connect-src 'self' https://api.github.com https://vitals.vercel-insights.com",
   "worker-src 'self' blob:",

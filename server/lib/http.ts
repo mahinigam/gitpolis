@@ -150,8 +150,8 @@ export const BASE_SECURITY_HEADERS: Record<string, string> = {
 export const PRODUCTION_CSP = [
   "default-src 'self'",
   "script-src 'self' https://va.vercel-scripts.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com data:",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
   "img-src 'self' data: blob: https://avatars.githubusercontent.com https://raw.githubusercontent.com",
   "connect-src 'self' https://api.github.com https://vitals.vercel-insights.com",
   "worker-src 'self' blob:",

@@ -278,8 +278,20 @@ describe('fetchGitHubProfileForCity — mapping', () => {
   it('ranks repositories by score with the strongest first', async () => {
     installRouter({
       repos: [
-        rawRepo({ id: 1, name: 'quiet', full_name: 'ada/quiet', stargazers_count: 0, forks_count: 0 }),
-        rawRepo({ id: 2, name: 'flagship', full_name: 'ada/flagship', stargazers_count: 900, forks_count: 90 }),
+        rawRepo({
+          id: 1,
+          name: 'quiet',
+          full_name: 'ada/quiet',
+          stargazers_count: 0,
+          forks_count: 0,
+        }),
+        rawRepo({
+          id: 2,
+          name: 'flagship',
+          full_name: 'ada/flagship',
+          stargazers_count: 900,
+          forks_count: 90,
+        }),
       ],
     });
 
@@ -294,12 +306,18 @@ describe('fetchGitHubProfileForCity — mapping', () => {
       commits: [
         {
           sha: 'abcdef1234567890',
-          commit: { message: 'feat: add canal', author: { name: 'Ada', date: '2025-04-01T00:00:00Z' } },
+          commit: {
+            message: 'feat: add canal',
+            author: { name: 'Ada', date: '2025-04-01T00:00:00Z' },
+          },
           author: { login: 'ada' },
         },
         {
           sha: '1234567890abcdef',
-          commit: { message: 'fix: lock gates', author: { name: 'Ada', date: '2025-04-02T00:00:00Z' } },
+          commit: {
+            message: 'fix: lock gates',
+            author: { name: 'Ada', date: '2025-04-02T00:00:00Z' },
+          },
           author: { login: 'ada' },
         },
       ],
@@ -328,7 +346,10 @@ describe('fetchGitHubProfileForCity — mapping', () => {
       commits: [
         {
           sha: 'abcdef1234567890',
-          commit: { message: 'feat: add canal', author: { name: 'Ada', date: '2025-04-01T00:00:00Z' } },
+          commit: {
+            message: 'feat: add canal',
+            author: { name: 'Ada', date: '2025-04-01T00:00:00Z' },
+          },
         },
       ],
       languagesStatus: 500,
@@ -343,6 +364,28 @@ describe('fetchGitHubProfileForCity — mapping', () => {
     // Without byte data, the mapper estimates from size and primary language.
     expect(Object.keys(repo.languages)).toEqual(['TypeScript']);
     expect(payload.source).toBe('live');
+  });
+
+  it('keeps only published stable releases in the existing event sample', async () => {
+    const publishedAt = '2025-05-10T12:00:00Z';
+    installRouter({
+      events: [true, false].map((prerelease) => ({
+        type: 'ReleaseEvent',
+        created_at: publishedAt,
+        repo: { name: 'ada/canal-city' },
+        payload: {
+          action: 'published',
+          release: {
+            tag_name: prerelease ? 'beta' : 'v2.0',
+            published_at: publishedAt,
+            draft: false,
+            prerelease,
+          },
+        },
+      })),
+    });
+    const result = await service.fetchGitHubProfileForCity('ada');
+    expect(result.repos[0].publishedRelease).toEqual({ tag: 'v2.0', publishedAt });
   });
 
   it('rebuilds commits from the public events feed', async () => {

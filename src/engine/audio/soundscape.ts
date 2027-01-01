@@ -12,6 +12,10 @@ export class CitySoundscape {
   private oceanGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
   private nightGain: GainNode | null = null;
+  private breeze?: StereoPannerNode;
+  private rail?: GainNode;
+  private railPan?: StereoPannerNode;
+  private nextUpdate = 0;
   private enabled = false;
   private initialized = false;
 
@@ -35,7 +39,9 @@ export class CitySoundscape {
 
   private init() {
     if (typeof window === 'undefined') return;
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 
     try {
@@ -71,7 +77,16 @@ export class CitySoundscape {
       oceanFilter.frequency.value = 340;
       const oceanGain = ctx.createGain();
       oceanGain.gain.value = 0.14;
-      oceanSrc.connect(oceanFilter).connect(oceanGain).connect(master);
+      this.breeze = ctx.createStereoPanner();
+      oceanSrc.connect(oceanFilter).connect(oceanGain).connect(this.breeze).connect(master);
+      const wheel = ctx.createBiquadFilter();
+      wheel.type = 'bandpass';
+      wheel.frequency.value = 190;
+      wheel.Q.value = 3;
+      this.rail = ctx.createGain();
+      this.rail.gain.value = 0;
+      this.railPan = ctx.createStereoPanner();
+      oceanSrc.connect(wheel).connect(this.rail).connect(this.railPan).connect(master);
       oceanSrc.start();
       this.oceanGain = oceanGain;
 
@@ -113,13 +128,23 @@ export class CitySoundscape {
     }
   }
 
-  update(weather: WeatherMode, nightFactor: number) {
+  update(weather: WeatherMode, nightFactor: number, x = 0, z = 0, canal = 13, train = 0) {
     if (!this.enabled || !this.ctx || !this.rainGain || !this.nightGain || !this.oceanGain) return;
     const now = this.ctx.currentTime;
+    if (now < this.nextUpdate) return;
+    this.nextUpdate = now + 0.12;
+    const water = 1 / (1 + Math.abs(z - canal) * 0.14);
+    this.breeze?.pan.setTargetAtTime(Math.tanh((canal - z) / 8) * 0.55, now, 0.35);
+    this.railPan?.pan.setTargetAtTime(Math.tanh((train - x) / 6), now, 0.16);
+    this.rail?.gain.setTargetAtTime(
+      0.28 / (1 + Math.hypot(x - train, z - canal + 3) * 0.25),
+      now,
+      0.21
+    );
     const rainTarget = weather === 'rain' ? 0.24 : weather === 'mist' ? 0.03 : 0.0001;
     this.rainGain.gain.setTargetAtTime(rainTarget, now, 0.45);
     this.nightGain.gain.setTargetAtTime(0.02 + nightFactor * 0.32, now, 0.5);
-    this.oceanGain.gain.setTargetAtTime(weather === 'rain' ? 0.09 : 0.14, now, 0.5);
+    this.oceanGain.gain.setTargetAtTime(weather === 'rain' ? 0.09 : 0.07 + 0.17 * water, now, 0.5);
   }
 
   playChime(kind: 'select' | 'celebration' | 'tour' = 'select') {

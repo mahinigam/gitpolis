@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>GitPolis renderer benchmark</title>
+    <style>
+      body {
+        margin: 0;
+        background: #101e2f;
+        color: #ffeac8;
+        font: 15px system-ui;
+      }
+      #island {
+        width: 1280px;
+        height: 720px;
+      }
+      pre {
+        margin: 18px;
+        line-height: 1.6;
+      }
+    </style>
+  </head>
+  <body>
+    <pre id="report" role="status">Keep this tab visible while the benchmark runs.</pre>
+    <div id="island"></div>
+    <script type="module">
+      import { CitySceneEngine } from '../src/engine/CityScene.ts';
+      import { buildCityBlueprint } from '../src/domain/city/planning.ts';
+      import { planConnections } from '../src/domain/city/connections.ts';
+      import { SHOWCASE_PROFILES } from '../src/data/showcaseProfiles.ts';
+
+      const report = document.querySelector('#report');
+      const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const source = SHOWCASE_PROFILES['atelier-dev'];
+      const scene = new CitySceneEngine(document.querySelector('#island'), {
+        onHover() {},
+        onSelect() {},
+      });
+      const rows = [];
+      // Observe actual render callbacks, including the software WebGL pacing path.
+      async function sample() {
+        const frames = [];
+        let prev = scene.getRenderStats().frames;
+        let last = performance.now();
+        while (frames.length < 45) {
+          await nextFrame();
+          const current = scene.getRenderStats();
+          if (prev === current.frames) continue;
+          const now = performance.now();
+          frames.push({ interval: now - last, calls: current.calls });
+          last = now;
+          prev = current.frames;
+        }
+        const warm = frames.slice(15);
+        const median = warm.map((f) => f.calls).sort((a, b) => a - b)[15];
+        const p95 = warm.map((f) => f.interval).sort((a, b) => a - b)[28];
+        return { median, p95 };
+      }
+      try {
+        for (const count of [14, 100, 500]) {
+          const repos = Array.from({ length: count }, (_, i) =>
+            count === 14
+              ? source.repos[i]
+              : {
+                  ...source.repos[i % source.repos.length],
+                  id: i + 1,
+                  name: 'example' + i,
+                  fullName: 'atelier-dev/example' + i,
+                }
+          );
+          const city = buildCityBlueprint({ ...source, repos });
+          scene.loadBlueprint(city);
+          scene.applyDecisionPlan(planConnections(city));
+          for (const view of ['overview', 'street']) {
+            scene.applyCameraPreset(view);
+            report.textContent =
+              rows.join('\n') + '\nMeasuring ' + count + ' districts · ' + view + '…';
+            await new Promise((resolve) => setTimeout(resolve, 1800));
+            const { median, p95 } = await sample();
+            rows.push(
+              count +
+                ' districts · ' +
+                view +
+                ' · ' +
+                median +
+                ' median draw calls · ' +
+                p95.toFixed(1) +
+                ' ms p95 frame interval'
+            );
+          }
+        }
+        report.textContent =
+          rows.join('\n') +
+          '\nFinished. Frame intervals include browser scheduling and software rendering delays.';
+      } finally {
+        scene.dispose();
+      }
+    </script>
+  </body>
+</html>

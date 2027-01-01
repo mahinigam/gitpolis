@@ -19,6 +19,9 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^6.0.3",
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.2",
+    "@fontsource-variable/space-grotesk": "^6.0.2",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.1.0",
     "lucide-react": "^0.475.0",

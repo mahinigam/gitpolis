@@ -7,256 +7,161 @@
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="./assets/gitpolis-dark.svg" />
       <source media="(prefers-color-scheme: light)" srcset="./assets/gitpolis-light.svg" />
-      <img alt="gitpolis — adaptive editorial SVG plate" src="./assets/gitpolis-light.svg" width="100%" />
+      <img alt="GitPolis" src="./assets/gitpolis-light.svg" width="100%" />
     </picture>
   </a>
 </p>
 
-GitPolis turns a public GitHub profile into an explorable island. Each repository becomes a district. Languages influence architecture, project size and activity shape the skyline, and sampled commit times influence the lights and street life.
+GitPolis turns a public GitHub profile into an island you can explore. Each repository becomes a district. Languages shape its buildings, project history shapes the skyline, and sampled activity changes window lighting and the pace of pedestrians.
 
-## Explore a city
+[Open GitPolis](https://gitpolis-tau.vercel.app) · [Visit Atelier Bay](https://gitpolis-tau.vercel.app/?user=atelier-dev) · [Visit Forge Systems](https://gitpolis-tau.vercel.app/?user=forge-systems)
 
-Enter a username, an @handle or a GitHub profile URL. **Explore the sample city** opens Atelier Bay without a GitHub request.
+## Your first trip
 
-- Drag to orbit, pinch or scroll to zoom, and move with WASD or the arrow keys. Select a building for its project story and a suggested next stop. **Explore** includes a map, a guided tour, street view and rides.
-- Open **Guide** and try `oldest TypeScript`, `most stars` or a project topic. Build a tour from the matches. Each route starts with the best match and balances relevance, variety and travel distance for up to five stops.
-- Take the **Night ferry** to see nearby projects from the canal. **Time** controls daylight, weather and historical playback. Closing the time panel restores the present.
-- **Share** creates a link that can reopen the profile, district, camera, time and weather. A link fetches current GitHub data, so the skyline may change. Use a postcard for a fixed image.
-- Without WebGL, the island map, project guide and repository details remain available.
+Enter a GitHub username, an `@handle` or a GitHub profile URL. **Explore the sample city** opens Atelier Bay without fetching a GitHub profile. Both sample profiles ship with the app.
 
-## How the city adapts
+1. **Pick your light.** Choose Morning, Sunset or Night on the harbor screen or during the airship flight. Auto uses the city's recommended time. The illustrated skyline is seeded by the username. You can pause the animation, cancel the request or switch to the sample city.
+2. **Find a district.** Drag to orbit, scroll or pinch to zoom, and move with WASD or the arrow keys. Select a building to read its project story. Try **Take me somewhere** for an unvisited district.
+3. **Catch the Night ferry.** Select **Visit** to leave the boat for a nearby project. **Explore** also offers a guided tour, an island map, street view, a harbor cruise and a flight over the rooftops.
+4. **Stamp this place.** Open **My passport** to revisit stamped projects, inspect landmarks and follow connections between repositories.
+5. **Share a view.** A link can restore a district, camera view, time, weather or comparison. Opening it loads the profile again, so the skyline can change. Download a PNG postcard to keep the exact image.
 
-The guide builds a local search index from repository names, descriptions, languages, frameworks and topics. It weights uncommon terms more heavily and uses cosine similarity to suggest related projects. Planning, recommendations and simulation run in the browser. No external AI service or model download is involved. GitHub data still comes from the network.
+The 3D scene requires WebGL 2. If the renderer is unavailable, use the map, guide and project details.
 
-**Take me somewhere** picks an unvisited district. Select **Stamp this place** to collect its skyline and founding year in **My passport**. A sparse relevance-feedback model combines the last 12 stamped places with the six most recent manual visits. It ranks unvisited projects against that weighted average and favors distinctive features. Suggestions explain shared topics, languages or frameworks when available. The passport lives in memory for the current city. Use **Reset this passport** to clear it.
+### Controls
 
-**Arrival light** changes the illustrated sky during the flight and sets the initial 3D clock. Auto keeps the profile’s recommended light. The skyline in the illustration is seeded by the username and is decorative. The flight ends as soon as the city is ready, and 3D drawing pauses behind it. The animation respects reduced motion.
+| Action                                                            | Where to find it                                                                         |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Search for a topic, `oldest TypeScript` or `most stars`           | **Guide**. With multiple matches, build a tour of up to five stops.                      |
+| Change the weather or replay city growth                          | **Time**. Space toggles playback. Leaving the panel returns the timeline to the present. |
+| Switch between day and night                                      | N                                                                                        |
+| Switch between Architecture, Activity, Popularity and Maintenance | **More → Map layers** or keys 1–4                                                        |
+| Compare two cities side by side or toggle transit connections     | **More**                                                                                 |
+| Hide or restore controls                                          | H                                                                                        |
+| Open the architectural field guide                                | ?                                                                                        |
+| Dismiss the current panel or selection                            | Esc                                                                                      |
 
-When observed commits span at least three UTC dates, GitPolis estimates a 24-hour activity curve using circular kernel density estimation. It deduplicates by SHA, halves the weight of a sample every 180 days and smooths sparse evidence toward a flat day. Districts with too little evidence or no distinct peak keep ambient activity. The graph describes a repository sample across contributors. Synthetic commit histories never train this model.
+### Street life and rides
 
-The proxy reads up to 300 repositories without a token or 500 with one. It samples deeper histories for a subset within the API budget. The direct browser fallback reads up to 100 repositories and estimates history. GitPolis labels estimated data in the guide.
+Open **Explore** to pick a camera. In the 3D scene, selecting a moving citizen, vehicle or train also follows that particular subject. **Visit** opens a nearby district. Use **End ride** to return to the overview.
 
-GitPolis keeps the latest visit for up to eight public profiles in local storage. It records the login, fetch time and each repository’s numeric ID, plot, stars, push time and archive flag. This helps returning projects keep their location and lets the guide highlight changes. **Guide → Clear local visits** removes these records.
+| Mode                | What to try                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Canal express       | Follow the elevated train as it stops at the plaza and stations along the north bank. Available on islands with a connected district. |
+| Follow a citizen    | Observe a simulated routine. Try setting **Time** to 08:00, then watch the platform. Switch to rain to see people seek shelter.       |
+| Delivery run        | Follow traffic through junctions, signals and bridges.                                                                                |
+| City walk           | Drag to look around. Move with WASD, the arrow keys or the on-screen arrows. Use bridges to cross the canal.                          |
+| Free flight         | Use the same controls plus E to climb and Q to descend.                                                                               |
+| Skyline cinema      | The camera visits the tallest districts, changing the subject every eight seconds.                                                    |
+| Since you were away | Available in **Guide** and **Explore** after a return visit with detected changes. See up to eight changed districts.                 |
 
-Layout is deterministic for the same input, planning time and saved plot assignments. New projects fill free plots. If a city shrinks, districts outside the remaining grid can move.
+Select a project and choose **Enter studio** for a miniature model of its buildings, or **Rooftop** for a view across the city. Drag to look around and use the elevator or door control to switch views. Each district has one generated studio, constructed on entry and disposed on exit. The gallery wall represents the three earliest mapped projects. Enable sound to hear the canal, passing train and landmark bell.
 
----
+## How the city works
 
-## Key Capabilities
+**The map.** The planner ranks repositories, assigns plots around the plaza and places buildings and parks. Its inputs include the profile, planning time and saved plot assignments. Returning projects try to keep their plots. A smaller grid can move projects whose previous plots no longer fit. Building histories and city scores are illustrative. Recent activity, push counts and open issues influence the initial weather.
 
-* **Procedural 3D Metropolis**: Built with Three.js and WebGL. Each repository maps to a zoned city block with procedural geometries, window illumination, animated traffic, and ambient transit.
-* **Deterministic Blueprint Engine**: Pure domain logic categorizes repositories into architectural domains, ranks skyline prominence, calculates prosperity/fulfillment metrics, and schedules historical timeline playback without external side effects.
-* **Live GitHub Telemetry**: Ingests repository statistics, commit timestamps, release tags, and push events to derive developer vitality and atmospheric conditions (radiant daylight, morning mist, or electric rain showers).
-* **Zero-Cost Serverless Deployment**: Self-contained Node 20 ESM serverless functions bundled with `esbuild` for Vercel, keeping `GITHUB_TOKEN` securely server-side with SPA route rewrites and Vercel Analytics integration.
-* **Graceful Static Fallback**: When run without a server proxy, the client seamlessly degrades to direct GitHub API requests.
+**Daily rhythms.** The browser estimates activity across a 24-hour UTC clock using a circular density estimate, so observations near midnight inform both sides of the hour boundary. It deduplicates commit IDs and halves each observation's weight every 180 days. Districts need at least three distinct UTC dates, sufficient recent evidence and a clear peak. Otherwise they keep ambient activity. Generated histories are excluded. A peak describes the repository sample across contributors and cannot establish an individual's schedule.
 
----
+**Project links and landmarks.** In addition to the base transit network, the planner can draw up to five links between projects with shared topics, frameworks or languages. It favors stronger matches and shorter distances, avoids cycles and caps these extra links at two per district. These links visualize similarities. GitPolis does not analyze software dependencies. The First Light Beacon marks the earliest mapped project. An arch can mark the year when the most projects began.
 
-## Requirements
+**Local guide.** The browser creates a sparse search index from project names, descriptions, languages, frameworks and topics. It gives uncommon terms more weight and compares projects using cosine similarity. Tours balance relevance, variety and travel distance. Recommendations combine up to 12 recent stamps and six recent visits, giving stamps more weight and excluding places already seen. Planning and recommendations run locally without a model download or external AI service.
 
-* **Node.js**: 20 or newer (tested on Node.js 22 in CI)
-* **npm**: 10 or newer
-* **Browser**: A modern browser with WebGL 2 for the 3D scene, or map mode without WebGL
+**The 3D scene.** Three.js loads separately from the interface. The renderer caps pixel density, skips drawing during the crossing and while the page is hidden, and disables shadows on software WebGL or at 80 or more districts. The renderer groups distant buildings into spatial tiles and restores detailed geometry near the camera. Above 60 districts, outlying buildings also use a simpler base model. Hardware rendering can lower pixel density and the detail radius when frame times rise.
 
----
+**Simulation.** A seeded local model coordinates up to 180 pedestrians and 34 road vehicles. Each district has a demand value influenced by activity, popularity, prosperity, weather and time. Cars choose destinations on a road graph and react to signals and vehicles ahead. The train uses a fixed route with demand-dependent speed and stop duration. Traffic advances in 50 ms steps. Pedestrian updates range from 20 Hz near the camera to 1 Hz at a distance. The renderer interpolates movement. Routines, traffic, seasonal foliage and the airship are illustrative.
 
-## Quick Start
+**Return visits.** A rooftop flag can mark a new project, push, star gain, archive change, primary language change, observed release or anniversary. Construction gantries mark recent work. A stable published release in the public event sample can trigger a celebration on a return visit. The timeline separately infers milestones from commit classifications. The event feed is a sample, so changes can be missed.
+
+## Data and privacy
+
+| Source                       | Repository limit | History                                                                     |
+| ---------------------------- | ---------------: | --------------------------------------------------------------------------- |
+| GitHub proxy without a token |              300 | Public events and deeper samples for up to 8 repositories, subject to quota |
+| GitHub proxy with a token    |              500 | Public events and deeper samples for up to 28 repositories                  |
+| Direct browser fallback      |              100 | Estimated histories and activity derived from push dates                    |
+| Bundled samples              |            Fixed | Included with the app                                                       |
+
+The repository counts are upper bounds. The proxy requests public repositories in pages sorted by push date. It counts pushes in the returned public event sample, which covers a variable time span. The guide identifies estimated data. Release milestones can come from commit classification. GitPolis does not download a complete release or commit archive.
+
+- **Passport** stays in memory for the current city. **Reset this passport** clears visits and stamps for that session. Switching cities or reloading also resets it.
+- **Return visits** use local storage for up to eight public profiles. Each record contains a login, fetch time and repository IDs, plots, stars, push times, primary languages and archive flags. **Guide → Since your last visit** highlights changes. **Guide → Clear local visits** removes saved records.
+- **Network access** is needed for live GitHub profiles. The two sample cities, their avatars, the fonts and the simulation are bundled locally. Vercel Analytics and Speed Insights are disabled by default.
+- **Optional tokens** can be configured on the server or entered in the city switcher. A token entered in the UI stays in React state and is sent to the site's proxy and, on direct fallback, to GitHub. Use this option only on a deployment you trust. Keep server credentials out of `VITE_` variables, which are exposed to client code.
+
+## Local development
+
+Use npm and a current patch of Node.js 22, as in CI. The locked jsdom test dependency requires Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`.
 
 ```bash
 git clone https://github.com/mahinigam/gitpolis.git
 cd gitpolis
-npm install
-cp .env.example .env   # optional; defaults work out of the box
+npm ci
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173). Append `?user=<login>` to immediately load a profile (for example, `http://localhost:5173/?user=torvalds`).
+Open the URL printed by Vite, normally [localhost:5173](http://localhost:5173). Try [the sample city](http://localhost:5173/?user=atelier-dev) or [a GitHub profile](http://localhost:5173/?user=torvalds). Development and preview both include the API middleware.
 
-In development, `npm run dev` serves both the Vite client application and the local API proxy endpoints.
+### Configuration
 
----
+Defaults work without a token. To override them, copy `.env.example` to `.env` or set environment variables before starting Vite.
 
-## Scripts
+| Variable                 | Default | Purpose                                                                                          |
+| ------------------------ | ------- | ------------------------------------------------------------------------------------------------ |
+| `VITE_ANALYTICS`         | `0`     | Set to `1` when building to enable Vercel Analytics and Speed Insights outside loopback previews |
+| `GITHUB_TOKEN`           | Unset   | Optional server token for GitHub requests and deeper sampling                                    |
+| `PORT`                   | `5173`  | Development port                                                                                 |
+| `PREVIEW_PORT`           | `4173`  | Preview port                                                                                     |
+| `GITPOLIS_LAN`           | Unset   | Set to `1` to bind development and preview to all network interfaces                             |
+| `GITPOLIS_ALLOWED_HOSTS` | Unset   | Additional permitted hosts, separated by commas                                                  |
+| `GITPOLIS_TRUST_PROXY`   | Unset   | Set to `1` behind a trusted reverse proxy that supplies forwarded host and IP headers            |
 
-All scripts are executed from the repository root:
+### Project map
 
-| Command | Description |
-| :--- | :--- |
-| `npm run dev` | Starts the Vite development server with the embedded GitHub API middleware |
-| `npm run build` | Compiles TypeScript (`tsc -b`), builds client assets (`vite build`), and bundles standalone Vercel serverless functions (`node scripts/build-serverless.mjs`) |
-| `npm run build:serverless` | Compiles standalone Node 20 ESM serverless functions into `api/**/*.js` |
-| `npm run preview` | Serves the production build locally with production CSP and the local API proxy |
-| `npm run test` | Runs the Vitest test suite once |
-| `npm run test:watch` | Starts Vitest in interactive watch mode |
-| `npm run test:coverage` | Runs test coverage with V8 instrumentation and enforced threshold checks |
-| `npm run typecheck` | Validates TypeScript types across both application source and test fixtures |
-| `npm run lint` | Runs ESLint across application code, serverless handlers, and test suites |
-| `npm run lint:fix` | Automatically fixes autofixable ESLint violations |
-| `npm run format` | Formats all source files using Prettier |
-| `npm run format:check` | Verifies code formatting against Prettier rules |
+| Path                                                                   | Responsibility                                                                  |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [src/app](./src/app)                                                   | Profile loading, scene lifecycle, climate, timeline, sharing and passport state |
+| [src/components](./src/components)                                     | Harbor, crossing, city controls, map, guide, project inspector and postcards    |
+| [src/domain/city](./src/domain/city)                                   | Planning, architecture, climate, recommendations, connections and return visits |
+| [src/engine/CityScene.ts](./src/engine/CityScene.ts)                   | Three.js renderer, camera, lighting, selection and timeline growth              |
+| [src/engine/builders](./src/engine/builders)                           | Buildings, terrain, transit and monuments                                       |
+| [src/domain/city/simulation.ts](./src/domain/city/simulation.ts)       | Local demand, pedestrian decisions, intersections and train schedule            |
+| [src/engine/systems](./src/engine/systems)                             | District detail levels, instanced streets and exploration cameras               |
+| [src/engine/systems/lifeSystem.ts](./src/engine/systems/lifeSystem.ts) | Pedestrians, vehicles, rides, shuttles, weather effects and celebrations        |
+| [src/services/github](./src/services/github)                           | Profile requests, cancellation and direct GitHub fallback                       |
+| [server](./server)                                                     | GitHub proxy, Vite middleware and Vercel entry points                           |
 
----
+### Tests and builds
 
-## Configuration
+| Command                                   | Purpose                                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------------------------ |
+| `npm run dev`                             | Start Vite and the local proxy                                                       |
+| `npm run lint` / `npm run lint:fix`       | Check ESLint rules or apply automatic fixes                                          |
+| `npm run typecheck`                       | Check application and test types                                                     |
+| `npm test` / `npm run test:watch`         | Run Vitest once or in watch mode                                                     |
+| `npm run test:coverage`                   | Run tests with V8 coverage and enforce thresholds                                    |
+| `npm run format:check` / `npm run format` | Check Prettier formatting or rewrite files                                           |
+| `npm run build`                           | Type-check, build the client into `dist/` and bundle serverless handlers into `api/` |
+| `npm run build:serverless`                | Rebuild only the generated API handlers                                              |
+| `npm run preview`                         | Serve the production build locally with the proxy and preview security headers       |
 
-Copy `.env.example` to `.env` to configure optional server secrets.
+[CI](./.github/workflows/ci.yml) runs lint, type checks, coverage and a production build on pushes to `main` and pull requests. [Coverage thresholds](./vitest.config.ts) apply to the domain, client services and server code. For 3D changes, also exercise both sample cities, a large profile, street and overview cameras, rain, rides, playback and repeated city switches in a WebGL browser. Check frame times and draw calls separately.
 
-| Variable | Scope | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `GITHUB_TOKEN` | Server / Proxy | Unset | Personal GitHub token. Increases API rate limit from 60 to 5,000 requests/hour and enables deep commit analytics. Never exposed to the browser. |
-| `PORT` | Dev Server | `5173` | Local development port. |
-| `PREVIEW_PORT` | Preview Server | `4173` | Local production preview port. |
-| `GITPOLIS_LAN` | Dev / Preview | Unset | Set to `1` to bind server to `0.0.0.0` for local network testing. |
-| `GITPOLIS_ALLOWED_HOSTS`| Dev / Preview | Unset | Comma-separated list of additional permitted `Host` header values (e.g. reverse proxy or tunnel domains). |
-| `GITPOLIS_TRUST_PROXY` | Server / Proxy | Unset | Set to `1` when running behind a trusted reverse proxy to respect `X-Forwarded-For` and `X-Forwarded-Host`. |
+### Renderer benchmark
 
-> **Security Note**: Variables prefixed with `VITE_` are embedded into public client bundles. Never prefix private tokens or API keys with `VITE_`.
+With `npm run dev` running, open [the local benchmark](http://localhost:5173/scripts/city-benchmark.html) on the port Vite printed. Keep the tab visible. It uses Atelier Bay and synthetic 100- and 500-repository variants without fetching GitHub data. Each scene uses a 1280 × 720 CSS-pixel viewport. The [benchmark](./scripts/city-benchmark.html) measures overview and street cameras, discards 15 frames and reports median draw calls and the 95th-percentile frame interval over the next 30 frames. It runs only when opened.
 
----
+Compare like devices, browsers and pixel ratios. Software WebGL deliberately waits for the previous frame and adds a pacing delay. Its frame intervals do not predict hardware-accelerated performance. The benchmark excludes loading time.
 
-## System Architecture
+### API and deployment
 
-```
-gitpolis/
-├── api/                             # Standalone bundled Vercel serverless functions
-│   └── github/[username].js         # Node 20 ESM bundle for /api/github/:username
-├── scripts/
-│   ├── build-serverless.mjs         # esbuild script targeting standalone serverless output
-├── server/                          # Server source code & local middleware
-│   ├── api/                         # Node HTTP request handlers
-│   ├── lib/                         # In-memory TTL cache, rate limiter, async concurrency, HTTP helpers
-│   ├── services/                    # GitHub REST fetching
-│   ├── vercel/                      # TypeScript entry points for Vercel serverless handlers
-│   └── plugin.ts                    # Connect middleware plugin for Vite dev/preview
-├── src/                             # Client application source (Vite + React + Three.js)
-│   ├── app/                         # Application root, state, and lifecycle hooks
-│   │   └── hooks/                   # useCityEngine, useClimateControls, useTimelinePlayback
-│   ├── components/
-│   │   ├── hud/                     # Harbor, Crossing, Atlas, Passport, CityGuide
-│   │   ├── modals/                  # DistrictDirectoryModal, PostcardModal
-│   │   └── panels/                  # LeftSidebar, InspectorDrawer
-│   ├── data/                        # Static showcase developer profiles (offline fallback)
-│   ├── domain/                      # Pure, framework-agnostic business logic
-│   │   ├── city/                    # Blueprint builder, district analysis, climate calculation, styles
-│   │   ├── decision/                # Municipal plan schema contract, prompt builder, validator
-│   │   └── github/                  # Raw payload mapping, metrics, commit classifier, fingerprinting
-│   ├── engine/                      # Three.js 3D rendering engine
-│   │   ├── builders/                # Procedural buildings, district ground, transit corridors, monuments
-│   │   ├── materials/               # Procedural window textures, glowing glass, water shaders
-│   │   └── systems/                 # Traffic particle simulation, transit loops, ambient life
-│   ├── services/                    # Client transport layers (proxy-first with direct fallback)
-│   │   └── github/                  # GitHub profile client with progress phase reporting
-│   └── styles/                      # Tailwind and custom glassmorphism styles
-├── tests/                           # Vitest suites
-├── vercel.json                      # Vercel configuration (SPA rewrites, headers, serverless routing)
-└── vite.config.ts                   # Vite bundler configuration & local API middleware
-```
+`GET /api/github/:username` returns a normalized profile. The optional `x-github-token` header overrides the server token. The handler checks the host of supplied Origin headers and limits profile requests to 30 per minute per IP per running instance. Without a token, concurrent requests for the same username share work and results are cached in memory for 15 minutes. Token-backed requests bypass that cache.
 
----
+Invalid input returns `400`, a rejected origin returns `403`, unknown profiles return `404`, and throttling can return `429`. Upstream or server failures can return `5xx`. The retired `/api/gemini/decisions` route returns `410 Gone`. It never forwards data to a model provider. Old planning caches are ignored.
 
-## How It Works
-
-### 1. Ingestion & Normalization
-When a username is requested, GitPolis queries `/api/github/:username` (or falls back to `api.github.com`). Raw GitHub responses are normalized into a unified `GitHubProfilePayload` containing repository metadata, language bytes, topic tags, open issues, and commit histories.
-
-### 2. Pure Blueprint Synthesis
-`buildCityBlueprint(payload, options)` allocates plots and generates buildings.
-* **District Allocation**: Repositories are categorized into functional zones (`downtown_financial_core`, `cybernetics_ai_biosphere`, `logistics_cloud_docks`, `civic_arts_district`, `ancient_heritage_quarter`).
-* **Prosperity & Fulfillment**: Combines public project metadata into illustrative city scores.
-* **Procedural Seeding**: A pseudo-random generator seeded by the user's login ensures consistent building heights, window layouts, and street distributions.
-
-### 3. Atmospheric Climate System
-The city's weather and solar time-of-day are computed dynamically from real commit metrics:
-* **Push Velocity (`recentPushCount`)**: Total repository pushes over the last 14–30 days.
-* **Commit Recency (`daysSinceLast`)**: Days since the most recent commit or push event.
-* **Atmospheric State**: High-velocity sprints yield an *Electric Drizzle* with rain particle shaders; steady active streaks produce *Radiant Daylight*; dormant profiles transition into *Golden Mist* or twilight.
-
-### 4. 3D WebGL Scene Construction
-`CityScene` constructs the 3D scene:
-* Base island terrain with shoreline water shaders.
-* Custom building geometries with emissive window matrices.
-* Ambient vehicular traffic, elevated transit rails, and beacon spires.
-* Scrubbable 4D historical playback tracking the evolution of the developer's work over time.
-
-### 5. Local routes and landmarks
-
-The planner checks up to three previous matches for each language, framework or topic. A greedy graph algorithm favors stronger matches and shorter trips, filters out cycles and limits each district to two links. Up to five additional lines appear in 3D. These are visual associations. They imply no actual software dependencies. The First Light Beacon marks the earliest repository on the map. A second landmark commemorates a peak year when multiple projects began.
-
----
-
-## API Specification
-
-The GitHub route enforces same-origin isolation and rejects unauthorized cross-origin requests.
-
-### `GET /api/github/:username`
-Retrieves normalized profile metadata, ranked repositories, and commit telemetry.
-
-* **Headers**: `x-github-token` (optional; overrides server-side token)
-* **Caching**: Anonymous requests cached in-memory for 15 minutes; authenticated requests are never cached to preserve privacy.
-* **Rate Limit**: 30 requests per minute per IP.
-* **Responses**:
-  * `200 OK`: Valid `GitHubProfilePayload`
-  * `400 Bad Request`: Invalid username format
-  * `404 Not Found`: GitHub user not found
-  * `429 Too Many Requests`: Upstream GitHub rate limit exceeded (includes reset timestamp)
-  * `500 Internal Server Error`: Server failure
-
-The retired remote planning endpoint returns HTTP 410 and never forwards a request. Old provider code remains outside the application and serverless entry points. Previous plan caches are ignored.
-
----
-
-## Deployment
-
-### Vercel (Recommended — Free Production Deployment)
-
-GitPolis is configured for zero-configuration deployment on Vercel:
-
-1. Import the repository into your [Vercel Dashboard](https://vercel.com).
-2. Configure an optional token in Project Settings.
-   * `GITHUB_TOKEN`: (Optional) GitHub personal access token to expand API rate limits.
-3. Deploy.
-
-The build process automatically runs `scripts/build-serverless.mjs` via the build command:
-```bash
-tsc -b && vite build && node scripts/build-serverless.mjs
-```
-This generates standalone, self-contained ESM JavaScript handlers in `api/` that execute cleanly on Vercel's Node 20 runtime without external resolution errors. `vercel.json` ensures client-side SPA routing (`/?user=...`) is handled seamlessly.
-
-### Static Hosting (Netlify, Cloudflare Pages, GitHub Pages)
-
-When hosted as a pure static bundle without serverless functions:
-* Static assets in `dist/` can be served directly from any CDN or object store.
-* `public/_headers` provides production-grade security headers (CSP, HSTS, X-Frame-Options) for compatible hosts.
-* The application automatically falls back to querying `api.github.com` from the browser.
-
----
-
-## Security Model
-
-* **No Leaked Secrets**: Client bundles contain zero credentials. Only `VITE_` prefixed public variables are exposed.
-* **Content Security Policy (CSP)**: Enforces strict source restrictions allowing only self-hosted scripts, GitHub avatars (`avatars.githubusercontent.com`), and GitHub API access.
-* **Same-Origin Protection**: Serverless proxy endpoints validate origin headers to prevent third-party website embedding or unauthorized API proxying.
-* **Private Data Isolation**: Authenticated GitHub requests are excluded from shared server caches to ensure private repository data cannot be served to subsequent visitors.
-
----
-
-## Testing & Quality Assurance
-
-The codebase enforces strict test coverage floors across all layers:
-
-```bash
-npm run test:coverage
-```
-
-The test suite covers these areas.
-* **Domain Layer**: Deterministic tests for blueprint math, procedural PRNG, commit classification, and schema validation.
-* **Services Layer**: Full mock coverage for proxy negotiation, network retries, quota fallbacks, and storage degradation.
-* **Serverless Layer**: Integration tests verifying rate limiting, payload bounding, error mapping, and cache isolation.
-
-Continuous Integration (`.github/workflows/ci.yml`) runs linting, type checks, coverage verification, and full production builds on every push to `main` and all pull requests.
-
----
+- **Vercel** — Import the repository, set an optional `GITHUB_TOKEN` in project settings and use `npm run build`. Edit the TypeScript handlers under [server/vercel](./server/vercel) and regenerate [api](./api) with [the build script](./scripts/build-serverless.mjs). [vercel.json](./vercel.json) defines headers and client-side rewrites.
+- **Static hosting** — Serve `dist/` at the site root. Without the proxy, GitPolis falls back to the direct GitHub request path. Hosts that support [the headers file](./public/_headers) can apply it to the static site.
 
 ## License
 
-GitPolis is open-source software licensed under the [MIT License](./LICENSE).
+[MIT](./LICENSE) for the application. Bundled fonts use the [SIL Open Font License](./public/font-licenses.txt).

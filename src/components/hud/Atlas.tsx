@@ -1,5 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
+  TrainFront,
+  Footprints,
+  Truck,
+  Clapperboard,
+  View,
+  Plane,
+  DoorOpen,
+  ArrowUp,
+  ArrowDown,
+  ArrowLeft,
+  History,
   Stamp,
   Sparkles,
   ArrowRight,
@@ -51,6 +62,15 @@ const names = {
   map: 'City map',
 };
 const rides = {
+  walk: 'City walk',
+  drone: 'Free flight',
+  cinema: 'Skyline cinema',
+  revisit: 'Since you were away',
+  room: 'Project studio',
+  rooftop: 'Roof terrace',
+  train: 'Canal express',
+  citizen: 'Follow a citizen',
+  delivery: 'Delivery run',
   canal_boat: 'Night ferry',
   seabird: 'Above the rooftops',
   sailboat: 'Harbor cruise',
@@ -128,9 +148,15 @@ function Ferry({
   engine: CityEngineController;
   visit: (id: string) => void;
 }) {
+  const mode = engine.rideTarget;
+  const [info, setInfo] = useState(() => engine.engineRef.current?.getRideInfo?.());
+  const manual = mode === 'walk' || mode === 'drone';
+  const view = mode === 'room' || mode === 'rooftop';
   const [stop, setStop] = useState('');
   useEffect(() => {
     const timer = setInterval(() => {
+      const info = engine.engineRef.current?.getRideInfo?.();
+      setInfo(info);
       const camera = engine.engineRef.current?.getCameraTelemetry();
       if (!camera) return;
       const dist = (x: number, z: number) => Math.hypot(x - camera.targetX, z - camera.targetZ);
@@ -143,32 +169,84 @@ function Ferry({
           id = d.id;
         }
       }
-      setStop(id);
+      setStop(info?.name && city.districts.some((d) => d.id === info.name) ? info.name : id);
     }, 500);
     return () => clearInterval(timer);
   }, [city, engine.engineRef]);
   return (
-    <div className="gp-ferry">
-      <div>
-        <small>{rides[engine.rideTarget as keyof typeof rides]} · Nearby</small>
-        <strong>{stop || city.cityName}</strong>
-      </div>
-      {stop && (
-        <button className="gp-primary" onClick={() => visit(stop)}>
-          Visit <ArrowRight />
-        </button>
+    <>
+      {manual && (
+        <div className="gp-pad" aria-label="Movement">
+          {(
+            [
+              ['Forward', 0, -1, 0, ArrowUp],
+              ['Left', -1, 0, 0, ArrowLeft],
+              ['Back', 0, 1, 0, ArrowDown],
+              ['Right', 1, 0, 0, ArrowRight],
+              ['Climb', 0, 0, 1, ArrowUp],
+              ['Descend', 0, 0, -1, ArrowDown],
+            ] as const
+          )
+            .slice(0, mode === 'drone' ? 6 : 4)
+            .map(([name, x, z, y, Icon]) => (
+              <button
+                key={name}
+                className="gp-icon"
+                aria-label={name}
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  engine.engineRef.current?.movePad(x, z, y);
+                }}
+                onLostPointerCapture={() => engine.engineRef.current?.movePad(0, 0)}
+              >
+                <Icon />
+              </button>
+            ))}
+        </div>
       )}
-      <button
-        className="gp-icon"
-        aria-label="End ride"
-        onClick={() => {
-          engine.setRideTarget('none');
-          engine.engineRef.current?.applyCameraPreset('overview');
-        }}
-      >
-        <X />
-      </button>
-    </div>
+      <div className="gp-ferry">
+        <div>
+          <small>
+            {rides[engine.rideTarget as keyof typeof rides]} ·{' '}
+            {info?.note ?? (view || manual ? 'Drag to look around' : 'Nearby')}
+          </small>
+          <strong>
+            {manual
+              ? mode === 'walk'
+                ? 'Walk with WASD or arrows'
+                : 'WASD to fly · E up · Q down'
+              : info?.name || stop || city.cityName}
+          </strong>
+        </div>
+        {view && stop && (
+          <button
+            className="gp-icon"
+            title={mode === 'room' ? 'Go to rooftop' : 'Enter studio'}
+            aria-label={mode === 'room' ? 'Go to rooftop' : 'Enter studio'}
+            onClick={() =>
+              engine.engineRef.current?.setRideTarget(mode === 'room' ? 'rooftop' : 'room', stop)
+            }
+          >
+            {mode === 'room' ? <ArrowUp /> : <DoorOpen />}
+          </button>
+        )}
+        {stop && (
+          <button className="gp-primary" onClick={() => visit(stop)}>
+            Visit <ArrowRight />
+          </button>
+        )}
+        <button
+          className="gp-icon"
+          aria-label="End ride"
+          onClick={() => {
+            engine.setRideTarget('none');
+            engine.engineRef.current?.applyCameraPreset('overview');
+          }}
+        >
+          <X />
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -206,6 +284,12 @@ export function Atlas(p: Props) {
     if (ride) setRideTarget('none');
     select(null);
     open(panel === target ? null : target);
+  };
+  const board = (mode: typeof rideTarget, id?: string) => {
+    if (p.touring) p.tour();
+    close();
+    setExploring(true);
+    engineRef.current?.setRideTarget(mode, id);
   };
   const ferry = () => {
     if (p.touring) p.tour();
@@ -346,7 +430,7 @@ export function Atlas(p: Props) {
           )}
         </section>
       )}
-      {ride && <Ferry city={city} engine={engine} visit={visit} />}
+      {ride && <Ferry key={rideTarget} city={city} engine={engine} visit={visit} />}
       {!ride && !p.touring && panel !== 'details' && (
         <nav aria-label="City controls">
           {available && (
@@ -379,6 +463,16 @@ export function Atlas(p: Props) {
       )}
       {!p.touring && !ride && district && !panel && (
         <Sheet key={district.id} title={district.id} close={close}>
+          {available && district.buildings.length > 0 && (
+            <div className="gp-departures">
+              <button onClick={() => board('room', district.id)}>
+                <DoorOpen /> Enter studio
+              </button>
+              <button onClick={() => board('rooftop', district.id)}>
+                <View /> Rooftop
+              </button>
+            </div>
+          )}
           <DistrictStory
             city={city}
             district={district}
@@ -441,6 +535,11 @@ export function Atlas(p: Props) {
               </details>
             </>
           )}
+          {panel === 'guide' && available && p.changes.length > 0 && (
+            <button className="gp-option" onClick={() => board('revisit')}>
+              <History /> Since you were away
+            </button>
+          )}
           {panel === 'guide' && (
             <CityGuide
               guide={book.model}
@@ -458,6 +557,45 @@ export function Atlas(p: Props) {
           )}
           {panel === 'explore' && (
             <>
+              <div className="gp-departures">
+                {city.districts.some((d) => d.z === 0 && Math.abs(d.x) <= 88) && (
+                  <button onClick={() => board('train')}>
+                    <TrainFront /> Canal express
+                  </button>
+                )}
+                <button onClick={() => board('citizen')}>
+                  <Footprints /> Follow a citizen
+                </button>
+                <button onClick={() => board('delivery')}>
+                  <Truck /> Delivery run
+                </button>
+                <button onClick={() => board('walk')}>
+                  <Footprints /> City walk
+                </button>
+                <button onClick={() => board('drone')}>
+                  <Plane /> Free flight
+                </button>
+                {city.districts.length > 0 && (
+                  <button onClick={() => board('cinema')}>
+                    <Clapperboard /> Skyline cinema
+                  </button>
+                )}
+              </div>
+              {p.changes.length > 0 && (
+                <button className="gp-option" onClick={() => board('revisit')}>
+                  <History /> Since you were away
+                </button>
+              )}
+              {city.districts.length > 0 && (
+                <button
+                  className="gp-option"
+                  onClick={() =>
+                    visit(city.districts.reduce((a, b) => (a.foundedAt <= b.foundedAt ? a : b)).id)
+                  }
+                >
+                  <Landmark /> Find the oldest studio
+                </button>
+              )}
               <button className="gp-option gp-pass-link" onClick={() => open('passport')}>
                 <Stamp /> My passport{' '}
                 <span>

@@ -31,6 +31,7 @@ interface InspectorDrawerProps {
   selection: SelectionState | null;
   isNightUI: boolean;
   onClose: () => void;
+  ring?: () => void;
   onSelect: (sel: SelectionState) => void;
 }
 
@@ -87,6 +88,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
   selection,
   isNightUI,
   onClose,
+  ring,
   onSelect,
 }) => {
   if (!selection) return null;
@@ -141,6 +143,11 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
               On the plaque
             </div>
             <p className="mt-1.5 text-xs leading-relaxed">{chronicle.monument.lore}</p>
+            {ring && (
+              <button className="gp-option" onClick={ring}>
+                Ring the city bell
+              </button>
+            )}
           </div>
 
           <div className={`rounded-2xl p-3.5 ${cardBg}`}>
@@ -163,7 +170,11 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
   }
 
   // 2. TRANSIT CORRIDOR VIEW
-  if (selection.type === 'transit_corridor' && decisionPlan && selection.corridorIndex !== undefined) {
+  if (
+    selection.type === 'transit_corridor' &&
+    decisionPlan &&
+    selection.corridorIndex !== undefined
+  ) {
     const conn = decisionPlan.interDistrictConnections[selection.corridorIndex];
     if (!conn) return null;
 
@@ -359,10 +370,15 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                 <div key={l.language} className={`rounded-xl p-2.5 ${cardBg}`}>
                   <div className="flex items-center justify-between text-xs">
                     <span className="flex items-center gap-1.5 font-semibold">
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: l.color }} />
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: l.color }}
+                      />
                       {l.language}
                     </span>
-                    <span className="font-mono-code text-[11px] font-semibold">{l.percentage}%</span>
+                    <span className="font-mono-code text-[11px] font-semibold">
+                      {l.percentage}%
+                    </span>
                   </div>
                   <p className={`mt-0.5 text-[10.5px] ${subtle}`}>{l.styleName}</p>
                 </div>
@@ -421,7 +437,9 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
             <h2 className="font-display mt-1 text-lg font-bold leading-tight text-slate-950 dark:text-white">
               {building.name}
             </h2>
-            <p className={`mt-1 text-[11.5px] leading-relaxed ${subtle}`}>{styleMeta.description}</p>
+            <p className={`mt-1 text-[11.5px] leading-relaxed ${subtle}`}>
+              {styleMeta.description}
+            </p>
           </div>
 
           {/* Building Architectural Metrics */}
@@ -505,7 +523,9 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
           )}
 
           {/* Construction Era */}
-          <div className={`flex items-center justify-between rounded-2xl px-3 py-2 text-[11px] ${cardBg}`}>
+          <div
+            className={`flex items-center justify-between rounded-2xl px-3 py-2 text-[11px] ${cardBg}`}
+          >
             <span className={subtle}>Constructed</span>
             <span className="font-mono-code font-medium">
               {fmtDate(building.foundedAt)} → {fmtDate(building.completedAt)}
@@ -515,32 +535,48 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
           {/* Commits That Built This Structure */}
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <h3 className={`flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider ${subtle}`}>
-                <GitCommitHorizontal className="h-3.5 w-3.5" /> {district.repo.commitsSource === 'synthetic' ? 'Estimated history' : 'Commit sample'} ({building.commits.length})
+              <h3
+                className={`flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider ${subtle}`}
+              >
+                <GitCommitHorizontal className="h-3.5 w-3.5" />{' '}
+                {district.repo.commitsSource === 'synthetic'
+                  ? 'Estimated history'
+                  : 'Commit sample'}{' '}
+                ({building.commits.length})
               </h3>
             </div>
             <div className="space-y-2">
-              {district.repo.commitsSource === 'synthetic' ? <p className="text-sm">This building uses repository size and dates. No commit messages were retrieved.</p> : building.commits.map((c) => {
-                const badge = COMMIT_BADGE[c.category] || COMMIT_BADGE.chore;
-                const firstLine = (c.message || '').split('\n')[0];
-                return (
-                  <div key={`${c.sha}-${c.date}`} className={`rounded-2xl p-3 ${cardBg}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`rounded-md px-1.5 py-0.5 font-mono-code text-[9.5px] font-bold ${badge.bg}`}>
-                        {badge.label}
-                      </span>
-                      <span className={`font-mono-code text-[10px] ${subtle}`}>
-                        #{c.sha.slice(0, 7)}
-                      </span>
+              {district.repo.commitsSource === 'synthetic' ? (
+                <p className="text-sm">
+                  This building uses repository size and dates. No commit messages were retrieved.
+                </p>
+              ) : (
+                building.commits.map((c) => {
+                  const badge = COMMIT_BADGE[c.category] || COMMIT_BADGE.chore;
+                  const firstLine = (c.message || '').split('\n')[0];
+                  return (
+                    <div key={`${c.sha}-${c.date}`} className={`rounded-2xl p-3 ${cardBg}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 font-mono-code text-[9.5px] font-bold ${badge.bg}`}
+                        >
+                          {badge.label}
+                        </span>
+                        <span className={`font-mono-code text-[10px] ${subtle}`}>
+                          #{c.sha.slice(0, 7)}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-xs font-medium leading-snug">{firstLine}</p>
+                      <div
+                        className={`mt-1.5 flex items-center justify-between text-[10.5px] ${subtle}`}
+                      >
+                        <span className="truncate">{c.authorName}</span>
+                        <span className="shrink-0">{fmtDate(c.date)}</span>
+                      </div>
                     </div>
-                    <p className="mt-1.5 text-xs font-medium leading-snug">{firstLine}</p>
-                    <div className={`mt-1.5 flex items-center justify-between text-[10.5px] ${subtle}`}>
-                      <span className="truncate">{c.authorName}</span>
-                      <span className="shrink-0">{fmtDate(c.date)}</span>
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
         </div>
@@ -699,7 +735,9 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
 
             <div className="rounded-xl bg-slate-100 dark:bg-slate-900/80 border border-slate-300 dark:border-white/15 p-2.5">
               <div className="flex items-center justify-between text-[10.5px]">
-                <span className="font-bold text-emerald-900 dark:text-emerald-300">Fulfillment</span>
+                <span className="font-bold text-emerald-900 dark:text-emerald-300">
+                  Fulfillment
+                </span>
                 <span className="font-mono-code font-bold tabular-nums text-slate-950 dark:text-white">
                   {district.prosperity.fulfillmentScore}/100
                 </span>
@@ -719,8 +757,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
           <div className="mt-2.5 flex items-center justify-between rounded-xl bg-slate-100 dark:bg-slate-900/80 border border-slate-300 dark:border-white/15 px-3 py-1.5 text-[10.5px]">
             <span className="font-bold text-slate-900 dark:text-slate-100">Maintenance Health</span>
             <span className="font-mono-code font-bold tabular-nums text-slate-950 dark:text-white">
-              {district.prosperity.maintenanceHealth}%
-              {district.hasScaffolding && ' (Scaffolding)'}
+              {district.prosperity.maintenanceHealth}%{district.hasScaffolding && ' (Scaffolding)'}
             </span>
           </div>
         </div>
@@ -731,7 +768,9 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
             <div className="font-mono-code text-xs font-bold tabular-nums text-slate-950 dark:text-white">
               {fmtLOC(district.estimatedLOC)}
             </div>
-            <div className={`mt-0.5 flex items-center justify-center gap-0.5 text-[9.5px] font-bold ${subtle}`}>
+            <div
+              className={`mt-0.5 flex items-center justify-center gap-0.5 text-[9.5px] font-bold ${subtle}`}
+            >
               <Code2 className="h-2.5 w-2.5 text-indigo-500" /> LOC
             </div>
           </div>
@@ -741,7 +780,9 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                 ? `${(district.repo.stargazersCount / 1000).toFixed(1)}k`
                 : district.repo.stargazersCount}
             </div>
-            <div className={`mt-0.5 flex items-center justify-center gap-0.5 text-[9.5px] font-bold ${subtle}`}>
+            <div
+              className={`mt-0.5 flex items-center justify-center gap-0.5 text-[9.5px] font-bold ${subtle}`}
+            >
               <Star className="h-2.5 w-2.5 text-amber-500 fill-amber-500" /> Stars
             </div>
           </div>
@@ -749,7 +790,9 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
             <div className="font-mono-code text-xs font-bold tabular-nums text-slate-950 dark:text-white">
               {district.repo.forksCount}
             </div>
-            <div className={`mt-0.5 flex items-center justify-center gap-0.5 text-[9.5px] font-bold ${subtle}`}>
+            <div
+              className={`mt-0.5 flex items-center justify-center gap-0.5 text-[9.5px] font-bold ${subtle}`}
+            >
               <GitFork className="h-2.5 w-2.5 text-sky-500" /> Forks
             </div>
           </div>
@@ -757,7 +800,9 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
             <div className="font-mono-code text-xs font-bold tabular-nums text-slate-950 dark:text-white">
               {district.repo.openIssuesCount}
             </div>
-            <div className={`mt-0.5 flex items-center justify-center gap-0.5 text-[9.5px] font-bold ${subtle}`}>
+            <div
+              className={`mt-0.5 flex items-center justify-center gap-0.5 text-[9.5px] font-bold ${subtle}`}
+            >
               <AlertCircle className="h-2.5 w-2.5 text-rose-500" /> Issues
             </div>
           </div>
@@ -782,7 +827,9 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                   <Globe className="h-3 w-3" /> Live
                 </a>
               )}
-              <span className={`flex items-center gap-1 font-mono-code text-[10.5px] font-bold ${subtle}`}>
+              <span
+                className={`flex items-center gap-1 font-mono-code text-[10.5px] font-bold ${subtle}`}
+              >
                 <HardDrive className="h-3 w-3" /> {(district.repo.size / 1024).toFixed(1)} MB
               </span>
             </div>
@@ -800,7 +847,9 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
               <span key={s.language} className="flex items-center gap-1 text-[11px]">
                 <span className="h-2 w-2 rounded-full" style={{ backgroundColor: s.color }} />
                 <span className="font-bold text-slate-900 dark:text-slate-100">{s.language}</span>
-                <span className={`font-mono-code text-[10px] font-bold ${subtle}`}>{s.percentage}%</span>
+                <span className={`font-mono-code text-[10px] font-bold ${subtle}`}>
+                  {s.percentage}%
+                </span>
               </span>
             ))}
           </div>
@@ -809,7 +858,9 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
         {/* Structures inside this Repo Block */}
         <div>
           <div className="mb-2 flex items-center justify-between">
-            <h3 className={`flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider ${subtle}`}>
+            <h3
+              className={`flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider ${subtle}`}
+            >
               <Building2 className="h-3.5 w-3.5" /> Commit Structures ({district.buildings.length})
             </h3>
             <span className={`text-[10.5px] ${subtle}`}>Click to inspect</span>
@@ -843,7 +894,9 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                       <span>{b.commits.length} commits</span>
                     </div>
                   </div>
-                  <span className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono-code text-[9.5px] font-bold ${badge.bg}`}>
+                  <span
+                    className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono-code text-[9.5px] font-bold ${badge.bg}`}
+                  >
                     {badge.label}
                   </span>
                 </button>
@@ -853,7 +906,9 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
         </div>
 
         {/* Dates Footer */}
-        <div className={`flex items-center justify-between rounded-2xl px-3 py-2 text-[10.5px] ${cardBg} ${subtle}`}>
+        <div
+          className={`flex items-center justify-between rounded-2xl px-3 py-2 text-[10.5px] ${cardBg} ${subtle}`}
+        >
           <span>Founded {fmtDate(district.foundedAt)}</span>
           <span>Last push {fmtDate(district.lastActiveAt)}</span>
         </div>

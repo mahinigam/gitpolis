@@ -27,6 +27,15 @@ interface TourOverlayProps {
 }
 
 const RIDE_LABELS: Record<Exclude<RideTarget, 'none'>, string> = {
+  walk: 'City walk',
+  drone: 'Free flight',
+  cinema: 'Skyline cinema',
+  revisit: 'Since you were away',
+  room: 'Project studio',
+  rooftop: 'Roof terrace',
+  train: 'Canal express',
+  citizen: 'Follow a citizen',
+  delivery: 'Delivery run',
   canal_boat: 'Canal Water Taxi',
   sailboat: 'Harbor Sailboat',
   seabird: 'Soaring Seabird',
@@ -89,7 +98,9 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
               <h3 className="font-display mt-1 break-all text-sm font-bold text-slate-950 dark:text-white">
                 {activeStop.title}
               </h3>
-              <p className={`mt-1 text-sm leading-relaxed break-words ${subtle}`}>{activeStop.caption}</p>
+              <p className={`mt-1 text-sm leading-relaxed break-words ${subtle}`}>
+                {activeStop.caption}
+              </p>
             </div>
             <button
               type="button"
@@ -143,9 +154,7 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
           className={`${panelClass} pointer-events-auto flex items-center gap-3 rounded-full px-4 py-1.5 shadow-xl`}
         >
           <Ship className="h-3.5 w-3.5 text-sky-500 shrink-0" />
-          <span className="text-xs font-bold">
-            Riding {RIDE_LABELS[rideTarget]}
-          </span>
+          <span className="text-xs font-bold">Riding {RIDE_LABELS[rideTarget]}</span>
           <span className={`text-[11px] ${subtle}`}>Drag to pan · Esc to exit</span>
           <button
             type="button"
@@ -176,10 +185,13 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
                   @{comparisonBlueprint.profile.login}
                 </button>
               </div>
-              <div className={`mt-0.5 flex items-center gap-2 font-mono-code text-[10.5px] whitespace-nowrap ${subtle}`}>
+              <div
+                className={`mt-0.5 flex items-center gap-2 font-mono-code text-[10.5px] whitespace-nowrap ${subtle}`}
+              >
                 <span className="inline-flex items-center gap-0.5">
                   <Star className="h-3 w-3 text-amber-500" />
-                  {fmtCompact(blueprint.stats.totalStars)} vs {fmtCompact(comparisonBlueprint.stats.totalStars)}
+                  {fmtCompact(blueprint.stats.totalStars)} vs{' '}
+                  {fmtCompact(comparisonBlueprint.stats.totalStars)}
                 </span>
                 <span>·</span>
                 <span className="inline-flex items-center gap-0.5">

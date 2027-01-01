@@ -30,8 +30,7 @@ const MAX_CONCURRENT_UPSTREAM = 6;
 function resolveToken(token?: string): string | undefined {
   const explicit = token?.trim();
   if (explicit) return explicit;
-  const envToken =
-    (typeof process !== 'undefined' && process.env?.GITHUB_TOKEN) || undefined;
+  const envToken = (typeof process !== 'undefined' && process.env?.GITHUB_TOKEN) || undefined;
   return envToken?.trim() || undefined;
 }
 
@@ -112,7 +111,10 @@ async function ghFetch<T>(url: string, token?: string): Promise<FetchResult<T>> 
   return last;
 }
 
-function parseLastPageFromLink(linkHeader: string | null | undefined, perPage: number): number | null {
+function parseLastPageFromLink(
+  linkHeader: string | null | undefined,
+  perPage: number
+): number | null {
   if (!linkHeader) return null;
   const match = linkHeader.match(/[?&]page=(\d+)>;\s*rel="last"/);
   if (!match) return null;
@@ -126,7 +128,8 @@ function scoreRepo(repo: any, nowMs: number): number {
   const daysAgo = Math.max(0, (nowMs - pushedMs) / (1000 * 60 * 60 * 24));
   const recencyBoost = daysAgo < 30 ? 80 : daysAgo < 180 ? 45 : daysAgo < 365 ? 20 : 0;
   const starScore =
-    Math.log10((repo.stargazers_count || 0) + 1) * 55 + Math.min(repo.stargazers_count || 0, 500) * 0.2;
+    Math.log10((repo.stargazers_count || 0) + 1) * 55 +
+    Math.min(repo.stargazers_count || 0, 500) * 0.2;
   const forkScore = Math.log10((repo.forks_count || 0) + 1) * 20;
   const sizeScore = Math.log10((repo.size || 0) + 10) * 14;
   const ownBonus = repo.fork ? -35 : 35;
@@ -179,9 +182,11 @@ async function buildProfile(
   username: string,
   token: string | undefined
 ): Promise<GitHubProfilePayload> {
-
   // 1. User profile
-  const userRes = await ghFetch<any>(`https://api.github.com/users/${encodeURIComponent(username)}`, token);
+  const userRes = await ghFetch<any>(
+    `https://api.github.com/users/${encodeURIComponent(username)}`,
+    token
+  );
   let latestRateLimit = userRes.rateLimit ?? null;
 
   if (!userRes.ok || !userRes.data) {
@@ -235,7 +240,8 @@ async function buildProfile(
   if (firstReposRes.rateLimit) latestRateLimit = firstReposRes.rateLimit;
   if (eventsRes.rateLimit) latestRateLimit = eventsRes.rateLimit;
 
-  let rawRepos: any[] = firstReposRes.ok && Array.isArray(firstReposRes.data) ? [...firstReposRes.data] : [];
+  let rawRepos: any[] =
+    firstReposRes.ok && Array.isArray(firstReposRes.data) ? [...firstReposRes.data] : [];
 
   // Fetch additional pages if user has > 100 public repos!
   if (rawRepos.length === 100 && maxPages > 1) {
@@ -284,6 +290,7 @@ async function buildProfile(
 
   // Extract commits & activity metrics from public events
   const events = eventsRes.ok && Array.isArray(eventsRes.data) ? eventsRes.data : [];
+  const releases = new Map<string, GitHubRepoData['publishedRelease']>();
   const eventCommitsByRepo = new Map<string, GitHubCommitData[]>();
   let recentPushCount = 0;
   let lastActivityAt = u.updated_at || u.created_at;
@@ -293,6 +300,22 @@ async function buildProfile(
   }
 
   for (const ev of events) {
+    if (ev.type === 'ReleaseEvent' && ev.payload?.action === 'published') {
+      const release = ev.payload.release;
+      const key = typeof ev.repo?.name === 'string' ? ev.repo.name.toLowerCase() : '';
+      if (
+        key &&
+        release?.draft === false &&
+        release.prerelease === false &&
+        typeof release.tag_name === 'string' &&
+        release.tag_name.length <= 80 &&
+        typeof release.published_at === 'string' &&
+        Number.isFinite(Date.parse(release.published_at)) &&
+        !releases.has(key)
+      ) {
+        releases.set(key, { tag: release.tag_name, publishedAt: release.published_at });
+      }
+    }
     if (ev.type === 'PushEvent') {
       recentPushCount++;
       const repoName = ev.repo?.name as string | undefined;
@@ -357,16 +380,17 @@ async function buildProfile(
     let commits: GitHubCommitData[] | undefined;
     let totalCommitEstimate: number | undefined;
 
-    if (deep?.commitsRes.ok && Array.isArray(deep.commitsRes.data) && deep.commitsRes.data.length > 0) {
+    if (
+      deep?.commitsRes.ok &&
+      Array.isArray(deep.commitsRes.data) &&
+      deep.commitsRes.data.length > 0
+    ) {
       const rawCommits = deep.commitsRes.data;
       commits = rawCommits.map((c: any, idx: number) => ({
         sha: (c.sha || '').slice(0, 12),
         message: c.commit?.message || 'Update repository',
         date:
-          c.commit?.author?.date ||
-          c.commit?.committer?.date ||
-          repo.pushed_at ||
-          repo.updated_at,
+          c.commit?.author?.date || c.commit?.committer?.date || repo.pushed_at || repo.updated_at,
         authorName: c.commit?.author?.name || c.author?.login || user.login,
         authorLogin: c.author?.login,
         category: classifyCommitMessage(
@@ -375,19 +399,19 @@ async function buildProfile(
         ),
       }));
       const linkEstimate = parseLastPageFromLink(deep.commitsRes.linkHeader, commitsPerRepo);
-      totalCommitEstimate = linkEstimate
-        ? Math.max(commits.length, linkEstimate)
-        : commits.length;
+      totalCommitEstimate = linkEstimate ? Math.max(commits.length, linkEstimate) : commits.length;
     }
 
-    return mapRawRepository(repo, {
-      languages:
-        deep?.langsRes.ok && deep.langsRes.data ? deep.langsRes.data : undefined,
+    const mapped = mapRawRepository(repo, {
+      languages: deep?.langsRes.ok && deep.langsRes.data ? deep.langsRes.data : undefined,
       commits,
       totalCommitEstimate,
       eventCommits: eventCommitsByRepo.get(fullName.toLowerCase()),
       authorFallback: user.login,
     });
+    const release = releases.get(fullName.toLowerCase());
+    if (release) mapped.publishedRelease = release;
+    return mapped;
   });
 
   for (const repo of repos) {

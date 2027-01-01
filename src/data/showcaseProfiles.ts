@@ -32,7 +32,7 @@ export const SHOWCASE_PROFILES: Record<string, GitHubProfilePayload> = {
     user: {
       login: 'atelier-dev',
       name: 'Elena Lindqvist (Showcase)',
-      avatarUrl: 'https://avatars.githubusercontent.com/u/583231?v=4',
+      avatarUrl: '/favicon.png',
       bio: 'Systems architect, graphics tinkerer & open-source city builder. Crafting engines in Rust, TypeScript, Python & Go.',
       location: 'Copenhagen, Denmark',
       company: 'Nordic Craft Labs',
@@ -517,7 +517,7 @@ export const SHOWCASE_PROFILES: Record<string, GitHubProfilePayload> = {
     user: {
       login: 'forge-systems',
       name: 'Marcus Vance (Showcase)',
-      avatarUrl: 'https://avatars.githubusercontent.com/u/9919?v=4',
+      avatarUrl: '/favicon.png',
       bio: 'Low-level systems, GPU kernels, compilers & cloud infrastructure architect. Building in Rust, Zig, CUDA, Go & Haskell.',
       location: 'Zurich, Switzerland',
       company: 'Helvetia Compute Works',
