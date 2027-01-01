@@ -10,7 +10,7 @@ import type {
   StyleId,
   TourStop,
 } from './types';
-import type { MunicipalDecisionPlan } from '../decision/types';
+import type { CityConnections } from './connections';
 import { ARCHITECTURAL_STYLES } from './styles';
 import { formatLOCShort } from './naming';
 
@@ -403,7 +403,7 @@ export function buildBuildingDnaReasons(
 
 export function buildGuidedTourStops(
   blueprint: CityBlueprint,
-  decisionPlan?: MunicipalDecisionPlan | null
+  decisionPlan?: CityConnections | null
 ): TourStop[] {
   const stops: TourStop[] = [
     {
@@ -515,8 +515,8 @@ export function buildGuidedTourStops(
     stops.push({
       id: 'monument',
       title: chronicle.monument.name,
-      subtitle: `AI Epoch Monument · ${chronicle.timeRange}`,
-      caption: `${chronicle.monument.lore} — placed along the scenic promenade by the AI Municipal Planner.`,
+      subtitle: `City landmark · ${chronicle.timeRange}`,
+      caption: `${chronicle.monument.lore}`,
       selection: { type: 'monument', monumentIndex: 0, monumentTitle: chronicle.monument.name },
       worldX: Math.cos(angle) * dist,
       worldZ: Math.sin(angle) * dist,

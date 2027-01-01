@@ -1,6 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import { handleGeminiDecisionRequest } from './api/gemini';
 import { handleGithubProfileRequest } from './api/github';
 import { BASE_SECURITY_HEADERS, PRODUCTION_CSP, sendJson } from './lib/http';
 
@@ -34,7 +33,7 @@ export function createApiMiddleware(options: { withCsp?: boolean } = {}) {
         return;
       }
       if (pathname === GEMINI_ROUTE) {
-        await handleGeminiDecisionRequest(req, res);
+        sendJson(res, 410, { error: 'City planning now runs locally.' });
         return;
       }
       if (pathname.startsWith('/api/')) {
@@ -52,7 +51,7 @@ export function createApiMiddleware(options: { withCsp?: boolean } = {}) {
 }
 
 /**
- * Vite plugin exposing the GitHub and Gemini proxies during `vite dev` and
+ * Vite plugin exposing the GitHub proxy during `vite dev` and
  * `vite preview`. Kept as a plugin (rather than a standalone Express server)
  * so a single process serves both the SPA and the API.
  */

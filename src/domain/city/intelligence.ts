@@ -67,7 +67,7 @@ export function createGuide(city: CityBlueprint) {
     const add = (s: string, weight: number) => {
       for (const t of terms(s)) doc.set(t, Math.max(doc.get(t) ?? 0, weight));
     };
-    add(d.repo.description ?? '', 1);
+    add((d.repo.description ?? '').slice(0, 512), 1);
     add(d.id, 2);
     add(d.framework?.shortLabel ?? '', 1.5);
     add(d.repo.topics.join(' '), 3);
@@ -187,9 +187,8 @@ export function createGuide(city: CityBlueprint) {
       selected.push(...candidates.splice(best, 1));
     }
     return selected.map(({ district: d, reason }, i) => {
-      const detail = d.aiRationale
-        ? 'Mayor’s interpretation · ' + d.aiRationale
-        : d.rhythm?.peak != null
+      const detail =
+        d.rhythm?.peak != null
           ? 'Its lights follow ' +
             d.rhythm.samples +
             ' sampled commits, peaking near ' +
@@ -210,5 +209,70 @@ export function createGuide(city: CityBlueprint) {
       };
     });
   }
-  return { search, nearby, route };
+  // Positive Rocchio feedback. Saved stamps contribute a unit of interest,
+  // recent manual visits a smaller, decaying vote. No passive tracking.
+  // Reuse the index across clicks, with one transient centroid per recommendation.
+  function discover(saved: readonly string[], history: readonly string[]): Discovery | null {
+    const recent = history.slice(-6);
+    const favorites = new Set(saved.slice(-12));
+    const seen = new Set([...history, ...saved]);
+    const interest: Vector = new Map();
+    const signals: Array<[number, number]> = [];
+    docs.forEach((d, i) => {
+      const rank = recent.lastIndexOf(d.id);
+      const amount = favorites.has(d.id)
+        ? 1
+        : rank < 0
+          ? 0
+          : 0.28 * 0.65 ** (recent.length - 1 - rank);
+      if (!amount) return;
+      signals.push([i, amount]);
+      for (const [t, w] of vectors[i]) interest.set(t, (interest.get(t) ?? 0) + amount * w);
+    });
+    const norm = Math.sqrt(dot(interest, interest)) || 1;
+    let best = -Infinity;
+    let winner = -1;
+    docs.forEach((d, i) => {
+      if (seen.has(d.id)) return;
+      const affinity = dot(vectors[i], interest) / norm;
+      // Rare terms favor projects that give the visitor a new angle on the city.
+      let rarity = 0;
+      for (const [t, w] of vectors[i]) rarity += (w * w) / (df.get(t) ?? 1);
+      const score =
+        affinity +
+        0.14 * rarity +
+        0.09 * (d.rhythm?.peak != null ? 1 : 0) +
+        0.06 * (d.framework ? 1 : 0);
+      if (score <= best) return;
+      best = score;
+      winner = i;
+    });
+    if (winner === -1) return null;
+    const d = docs[winner];
+    let reason =
+      d.rhythm?.peak != null
+        ? 'Peak activity around ' + d.rhythm.peak + ':00 UTC'
+        : d.framework?.shortLabel
+          ? 'Built with ' + d.framework.shortLabel
+          : d.styleName;
+    let strongest = 0;
+    for (const [j, amount] of signals) {
+      const source = docs[j];
+      const shared = d.repo.topics.find((t) => source.repo.topics.includes(t));
+      const language = d.repo.language && source.repo.language === d.repo.language;
+      const framework = d.framework && source.framework?.id === d.framework.id;
+      const strength = dot(vectors[winner], vectors[j]) * amount;
+      if (strength > strongest && (shared || language || framework)) {
+        strongest = strength;
+        reason = shared
+          ? 'Shares “' + shared + '” with ' + source.id
+          : 'Uses ' +
+            (framework ? d.framework!.shortLabel : d.repo.language) +
+            ', like ' +
+            source.id;
+      }
+    }
+    return { district: d, reason };
+  }
+  return { search, nearby, route, discover };
 }

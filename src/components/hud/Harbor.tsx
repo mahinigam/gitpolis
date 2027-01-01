@@ -1,3 +1,4 @@
+import { Airship, SkyPicker } from './Crossing';
 import { useState } from 'react';
 import { ArrowRight, ArrowUpRight, Compass, Github, Info, Volume2, VolumeX, X } from 'lucide-react';
 
@@ -67,6 +68,7 @@ export function ProfileForm({
           autoComplete="off"
           spellCheck={false}
           placeholder="GitHub username"
+          aria-invalid={invalid}
           value={value}
           onChange={(e) => {
             setValue(e.target.value);
@@ -89,6 +91,8 @@ export function Harbor({
   onAudio,
   unavailable,
   pending,
+  light,
+  chooseLight,
 }: {
   onBuild: (user: string) => void;
   onExplore: () => void;
@@ -96,6 +100,8 @@ export function Harbor({
   onAudio: () => void;
   unavailable: boolean;
   pending: boolean;
+  light: number;
+  chooseLight: (v: number) => void;
 }) {
   const [info, setInfo] = useState(false);
   return (
@@ -109,6 +115,15 @@ export function Harbor({
           {!unavailable && !pending && <SoundButton enabled={audio} toggle={onAudio} />}
         </div>
       </header>
+      <button
+        className="gp-skyship"
+        title="Fly to Atelier Bay"
+        aria-label="Fly to Atelier Bay"
+        onClick={onExplore}
+      >
+        <Airship />
+        <span>Fly to Atelier Bay ↗</span>
+      </button>
       <section className="gp-welcome">
         <div className="gp-overline">
           <span /> A city built from GitHub
@@ -116,9 +131,23 @@ export function Harbor({
         <h1>
           Your code,
           <br />
-          <em>a living city.</em>
+          <em>
+            a living city.
+            <svg viewBox="0 0 250 22" aria-hidden="true">
+              <path
+                d="M4 18Q110 -3 244 7Q163 6 113 18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+              />
+            </svg>
+          </em>
         </h1>
-        <p>Explore a world shaped by your repositories, languages and the rhythm of your work.</p>
+        <p>
+          Turn a GitHub profile into a 3D island. Wander the streets, ride the night ferry and
+          collect your favorite places.
+        </p>
         <ProfileForm onBuild={onBuild} />
         <button className="gp-sample" onClick={onExplore}>
           <Compass /> Explore the sample city <ArrowUpRight />
@@ -130,10 +159,13 @@ export function Harbor({
         )}
       </section>
       <footer>
-        <span>GitPolis &nbsp; / &nbsp; City atlas</span>
-        <button onClick={onExplore}>
-          <i /> Atelier Bay &nbsp; · &nbsp; Sample city <ArrowUpRight />
-        </button>
+        <span>Atelier Bay &nbsp; / &nbsp; Sample city</span>
+        {!unavailable && (
+          <div className="gp-home-lights">
+            <strong>Try the sky</strong>
+            <SkyPicker value={light} choose={chooseLight} />
+          </div>
+        )}
       </footer>
       {info && (
         <aside className="gp-about gp-surface">

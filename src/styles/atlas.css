@@ -93,7 +93,7 @@
 .gp-brand svg {
   color: var(--brass);
 }
-.gp-root :is(.gp-harbor, .gp-atlas) button > svg {
+.gp-root :is(.gp-harbor, .gp-atlas) button > svg:not(.gp-airship) {
   width: 18px;
   height: 18px;
   flex-shrink: 0;
@@ -125,7 +125,7 @@
   padding: 44px 0;
 }
 .gp-overline,
-.gp-harbor footer span,
+.gp-harbor footer > span,
 .gp-ferry small,
 .gp-sheet h3 {
   font: 500 11px/1.5 var(--font-mono);
@@ -220,7 +220,7 @@
 .gp-sample svg:first-child {
   color: var(--brass);
 }
-.gp-harbor footer span {
+.gp-harbor footer > span {
   color: var(--mist);
   font-size: 10px;
 }
@@ -514,28 +514,6 @@
   background: #071329de;
   align-items: center;
   text-align: center;
-}
-.gp-loading .gp-overline {
-  justify-content: center;
-}
-.gp-progress {
-  margin-top: 24px;
-  height: 2px;
-  background: var(--line);
-  overflow: hidden;
-}
-.gp-progress:before {
-  content: '';
-  display: block;
-  height: 100%;
-  width: 35%;
-  background: var(--brass);
-  animation: gp-scan 1.7s ease-in-out infinite alternate;
-}
-@keyframes gp-scan {
-  to {
-    transform: translateX(186%);
-  }
 }
 .gp-fallback {
   position: absolute;

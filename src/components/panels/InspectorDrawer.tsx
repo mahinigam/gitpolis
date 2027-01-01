@@ -22,12 +22,12 @@ import {
   GitBranch,
 } from 'lucide-react';
 import type { CityBlueprint, CommitCategory, SelectionState } from '../../domain/city/types';
-import type { MunicipalDecisionPlan } from '../../domain/decision/types';
+import type { CityConnections } from '../../domain/city/connections';
 import { ARCHITECTURAL_STYLES } from '../../domain/city/styles';
 
 interface InspectorDrawerProps {
   blueprint: CityBlueprint;
-  decisionPlan?: MunicipalDecisionPlan | null;
+  decisionPlan?: CityConnections | null;
   selection: SelectionState | null;
   isNightUI: boolean;
   onClose: () => void;
@@ -101,7 +101,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
     ? 'hover:bg-white/14 hover:text-white'
     : 'hover:bg-slate-900/[0.09] hover:text-slate-950';
 
-  // 1. AI MONUMENT VIEW
+  // 1. LANDMARK VIEW
   if (selection.type === 'monument' && decisionPlan && selection.monumentIndex !== undefined) {
     const chronicle = decisionPlan.historicalChronicles[selection.monumentIndex];
     if (!chronicle) return null;
@@ -113,7 +113,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
         <div className={`flex items-center justify-between border-b px-4 py-3.5 ${divider}`}>
           <div className="flex items-center gap-2 min-w-0">
             <Landmark className="h-4 w-4 text-amber-500 shrink-0" />
-            <span className="font-display truncate text-sm font-bold">Civic Epoch Monument</span>
+            <span className="font-display truncate text-sm font-bold">Island landmark</span>
           </div>
           <button
             type="button"
@@ -138,14 +138,14 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
 
           <div className={`rounded-2xl p-3.5 ${cardBg}`}>
             <div className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-              Monument Plaque
+              On the plaque
             </div>
             <p className="mt-1.5 text-xs leading-relaxed">{chronicle.monument.lore}</p>
           </div>
 
           <div className={`rounded-2xl p-3.5 ${cardBg}`}>
             <div className={`text-[11px] font-bold uppercase tracking-wider ${subtle}`}>
-              Historical Epoch Chronicle
+              How we chose it
             </div>
             <p className={`mt-1.5 text-xs leading-relaxed ${subtle}`}>{chronicle.narrative}</p>
           </div>
@@ -162,7 +162,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
     );
   }
 
-  // 2. AI TRANSIT CORRIDOR VIEW
+  // 2. TRANSIT CORRIDOR VIEW
   if (selection.type === 'transit_corridor' && decisionPlan && selection.corridorIndex !== undefined) {
     const conn = decisionPlan.interDistrictConnections[selection.corridorIndex];
     if (!conn) return null;
@@ -174,7 +174,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
         <div className={`flex items-center justify-between border-b px-4 py-3.5 ${divider}`}>
           <div className="flex items-center gap-2 min-w-0">
             <GitBranch className="h-4 w-4 text-sky-500 shrink-0" />
-            <span className="font-display truncate text-sm font-bold">Inter-District Transit Artery</span>
+            <span className="font-display truncate text-sm font-bold">Project link</span>
           </div>
           <button
             type="button"
@@ -189,7 +189,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
         <div className="thin-scroll flex-1 overflow-y-auto p-4 space-y-4">
           <div>
             <span className="inline-block rounded-md bg-sky-500/20 px-2 py-0.5 font-mono-code text-[10px] font-bold uppercase text-sky-800 dark:text-sky-300">
-              {conn.connectionType.replace('_', ' ')} · Level {conn.bandwidthWeight}/5
+              {conn.connectionType.replaceAll('_', ' ')}
             </span>
             <h2 className="font-display mt-1.5 text-base font-bold">
               {conn.sourceRepo} ⇄ {conn.targetRepo}
@@ -198,7 +198,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
 
           <div className={`rounded-2xl p-3.5 ${cardBg}`}>
             <div className={`text-[11px] font-bold uppercase tracking-wider ${subtle}`}>
-              Synergy Rationale
+              Why these projects connect
             </div>
             <p className="mt-1.5 text-xs leading-relaxed">{conn.synergyReason}</p>
           </div>
@@ -611,26 +611,6 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
           <p className="text-xs leading-relaxed font-medium text-slate-900 dark:text-slate-100">
             {district.repo.description}
           </p>
-        )}
-
-        {/* AI Mayor Zoning Callout (if active) */}
-        {district.assignedZone && (
-          <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/12 p-3">
-            <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-emerald-900 dark:text-emerald-200">
-              <span className="flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
-                AI Mayor Zone: {district.assignedZone.replace('_', ' ').toUpperCase()}
-              </span>
-            </div>
-            {district.aiRole && (
-              <div className="mt-1 text-xs font-bold text-slate-950 dark:text-white">
-                {district.aiRole}
-              </div>
-            )}
-            {district.aiRationale && (
-              <p className={`mt-1 text-[11px] leading-relaxed ${subtle}`}>{district.aiRationale}</p>
-            )}
-          </div>
         )}
 
         {/* Detected Framework Overlay Card */}

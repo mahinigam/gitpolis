@@ -13,7 +13,7 @@ import type {
   TourStop,
   WeatherMode,
 } from '../domain/city/types';
-import type { MunicipalDecisionPlan, MunicipalZone } from '../domain/decision/types';
+import type { CityConnections } from '../domain/city/connections';
 import { createProceduralBuilding, type BuiltBuilding } from './builders/buildingFactory';
 import {
   buildCityEnvironment,
@@ -51,14 +51,6 @@ interface CameraFlight {
   elapsed: number;
   duration: number;
 }
-
-const ZONE_CURB_COLORS: Record<MunicipalZone, string> = {
-  downtown_financial_core: '#d97706',
-  cybernetics_ai_biosphere: '#9333ea',
-  logistics_cloud_docks: '#0d9488',
-  civic_arts_district: '#ec4899',
-  ancient_heritage_quarter: '#64748b',
-};
 
 function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3);
@@ -111,6 +103,13 @@ export class CitySceneEngine {
   private buildingMap = new Map<string, BuiltBuilding>();
   private localLights = new Map<THREE.MeshStandardMaterial,Rhythm>();
   private harbor = false;
+  private crossing = false;
+
+  setCrossing(active: boolean) {
+    this.crossing = active;
+    this.controls.enabled = !active && !this.harbor;
+    if (active) this.releaseKeys();
+  }
   private reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   private windowMaterials: THREE.MeshStandardMaterial[] = [];
   private beaconMaterials: THREE.MeshStandardMaterial[] = [];
@@ -543,10 +542,9 @@ export class CitySceneEngine {
     this.builtCorridors = [];
   }
 
-  applyDecisionPlan(plan: MunicipalDecisionPlan) {
+  applyDecisionPlan(plan: CityConnections) {
     this.renderer.shadowMap.needsUpdate=true;
-    this.targetTimeOfDay = plan.citySummary.suggestedTimeOfDay;
-    this.weather = plan.citySummary.suggestedWeather;
+
 
     while (this.aiTransitGroup.children.length > 0) {
       const c = this.aiTransitGroup.children[0];
@@ -587,21 +585,6 @@ export class CitySceneEngine {
 
     this.life?.setAICorridors(this.builtCorridors);
 
-    // Visually tint district curbs according to AI assignedZone
-    if (this.env) {
-      for (const aiDist of plan.districts) {
-        const zoneColor = ZONE_CURB_COLORS[aiDist.assignedZone];
-        if (!zoneColor) continue;
-        for (const [, dGroup] of this.env.districtGroups) {
-          if (dGroup.district.id.toLowerCase() === aiDist.repoName.toLowerCase()) {
-            dGroup.baseCurbColor.set(zoneColor);
-            if (this.activeLens === 'architecture') {
-              dGroup.curbMat.color.set(zoneColor);
-            }
-          }
-        }
-      }
-    }
   }
 
   setLens(lens: CityLens) {
@@ -1335,7 +1318,7 @@ export class CitySceneEngine {
         title: String(hit.monumentData.title ?? 'Monument'),
         subtitle: `${String(hit.monumentData.epoch ?? '')} · ${String(hit.monumentData.era ?? '')}`,
         accentColor: '#f59e0b',
-        badges: ['AI Monument', 'Click to Inspect'],
+        badges: ['City landmark', 'Click to Inspect'],
       });
       return;
     }
@@ -1351,7 +1334,7 @@ export class CitySceneEngine {
         accentColor: '#38bdf8',
         badges: [
           String(hit.transitData.connectionType ?? 'corridor').replace('_', ' ').toUpperCase(),
-          'AI Corridor',
+          'Project link',
         ],
       });
       return;
@@ -1503,7 +1486,7 @@ export class CitySceneEngine {
 
   private handleKeyDown = (e: KeyboardEvent) => {
     const tag = (e.target as HTMLElement)?.tagName;
-    if (this.harbor || tag === 'INPUT' || tag === 'TEXTAREA' || tag==='SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this.crossing || this.harbor || tag === 'INPUT' || tag === 'TEXTAREA' || tag==='SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
       this.keysPressed.add(e.code);
     }
@@ -1539,7 +1522,10 @@ export class CitySceneEngine {
 
   private animate = () => {
     if (this.disposed) return;
-    if(document.hidden){this.scheduleNextFrame();return}
+    if (this.crossing || document.hidden) {
+      this.animId = requestAnimationFrame(this.animate);
+      return;
+    }
 
     const dt = Math.min(0.13, this.clock.getDelta());
     const elapsed = this.clock.elapsedTime;

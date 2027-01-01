@@ -14,11 +14,9 @@ import {
   Map as MapIcon,
 } from 'lucide-react';
 import type { CityBlueprint, PostcardPreset } from '../../domain/city/types';
-import type { MunicipalDecisionPlan } from '../../domain/decision/types';
 
 interface PostcardModalProps {
   blueprint: CityBlueprint;
-  decisionPlan?: MunicipalDecisionPlan | null;
   snapshotDataUrl: string | null;
   timeOfDay: number;
   selectedDistrictId?: string;
@@ -44,7 +42,6 @@ function fmtLOC(loc: number): string {
 
 export const PostcardModal: React.FC<PostcardModalProps> = ({
   blueprint,
-  decisionPlan,
   snapshotDataUrl,
   timeOfDay,
   selectedDistrictId,
@@ -108,7 +105,7 @@ export const PostcardModal: React.FC<PostcardModalProps> = ({
 
     const w = 1400;
     const imgH = 780;
-    const footerH = decisionPlan ? 225 : 195;
+    const footerH = 195;
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = imgH + footerH;
@@ -136,7 +133,7 @@ export const PostcardModal: React.FC<PostcardModalProps> = ({
     const fy = imgH + 46;
     ctx.fillStyle = '#18202c';
     ctx.font = '700 40px "Space Grotesk", sans-serif';
-    ctx.fillText(decisionPlan?.citySummary.civicTitle || blueprint.cityName, pad + 8, fy);
+    ctx.fillText(blueprint.cityName, pad + 8, fy);
 
     ctx.fillStyle = '#b45309';
     ctx.font = '600 19px "Plus Jakarta Sans", sans-serif';
@@ -146,14 +143,8 @@ export const PostcardModal: React.FC<PostcardModalProps> = ({
       fy + 32
     );
 
-    if (decisionPlan) {
-      ctx.fillStyle = '#475569';
-      ctx.font = 'italic 500 16px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText(`"${decisionPlan.citySummary.foundingMotto}"`, pad + 8, fy + 60);
-    }
-
     let lx = pad + 8;
-    const barY = decisionPlan ? fy + 82 : fy + 56;
+    const barY = fy + 56;
     const barW = 540;
     for (const l of blueprint.stats.languageBreakdown.slice(0, 6)) {
       const segW = Math.max(10, (l.percentage / 100) * barW);
@@ -287,16 +278,11 @@ export const PostcardModal: React.FC<PostcardModalProps> = ({
                 </span>
               </div>
               <h2 className="font-display mt-1.5 text-2xl font-bold tracking-tight">
-                {decisionPlan?.citySummary.civicTitle || blueprint.cityName}
+                {blueprint.cityName}
               </h2>
               <p className="text-xs font-medium text-slate-600">
                 @{blueprint.profile.login} · {blueprint.citySubtitle}
               </p>
-              {decisionPlan && (
-                <p className="mt-1 text-xs italic text-amber-900">
-                  &ldquo;{decisionPlan.citySummary.foundingMotto}&rdquo;
-                </p>
-              )}
             </div>
 
             <button

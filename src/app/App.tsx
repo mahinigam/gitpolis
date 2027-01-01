@@ -11,24 +11,19 @@ import type {
   PostcardPreset,
   TourStop,
 } from '../domain/city/types';
-import type { MunicipalDecisionPlan } from '../domain/decision';
+import { planConnections, type CityConnections } from '../domain/city/connections';
+import { lights } from '../components/hud/lights';
+import { usePassport } from './hooks/usePassport';
 import { buildCityBlueprint } from '../domain/city/planning';
-import { withDecisionCritique } from '../domain/city/analysis';
 import { buildGuidedTourStops } from '../domain/city/biomes';
 import { SHOWCASE_PROFILES } from '../data/showcaseProfiles';
 import { fetchGitHubProfileWithProgress } from '../services/github/client';
-import {
-  computeProfileFingerprint,
-  executeGeminiMunicipalDecisions,
-  getCachedDecisionSync,
-} from '../services/gemini';
 import { TourOverlay } from '../components/hud/TourOverlay';
 import { HoverTooltip } from '../components/hud/HoverTooltip';
 import { CityConstructionSequence } from '../components/hud/CityConstructionSequence';
 import { InspectorDrawer } from '../components/panels/InspectorDrawer';
 import { PostcardModal } from '../components/modals/PostcardModal';
 import { DistrictDirectoryModal } from '../components/modals/DistrictDirectoryModal';
-import { AIMayorModal } from '../components/modals/AIMayorModal';
 import { FieldGuideModal } from '../components/modals/FieldGuideModal';
 import { CompareModal } from '../components/modals/CompareModal';
 import { useCityEngine } from './hooks/useCityEngine';
@@ -72,7 +67,10 @@ export function App() {
   const [comparisonBlueprint, setComparisonBlueprint] = useState<CityBlueprint | null>(null);
   const [isCompareLoading, setIsCompareLoading] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [loadingUser, setLoadingUser] = useState('');
+  const [loadingUser, setLoadingUser] = useState(
+    () =>
+      new URLSearchParams(window.location.search).get('user')?.trim().slice(0, 39) || 'atelier-dev'
+  );
   const [constructionProgress, setConstructionProgress] = useState<ConstructionProgress | null>(
     null
   );
@@ -86,17 +84,24 @@ export function App() {
     githubTokenRef.current = githubToken;
   }, [githubToken]);
 
-  // AI decision plan
-  const rawPayloadRef = useRef<GitHubProfilePayload | null>(null);
-  const [decisionPlan, setDecisionPlan] = useState<MunicipalDecisionPlan | null>(null);
-  const [isAIGenerating, setIsAIGenerating] = useState(false);
-  const [aiMayorModalOpen, setAiMayorModalOpen] = useState(false);
-  const [aiStatusMessage, setAiStatusMessage] = useState('');
-  const [aiError, setAiError] = useState<string | null>(null);
+  const hasCity = useRef(false);
+  const [decisionPlan, setDecisionPlan] = useState<CityConnections | null>(null);
+  const [light, setLight] = useState(0);
+  const lightRef = useRef(0);
+  const chooseLight = (i: number) => {
+    setLight(i);
+    lightRef.current = i;
+    if (showWelcome && !isLoading) engineRef.current?.setTimeOfDay(lights[i].hour ?? 18.48);
+  };
 
   // Derived controllers
   const timeline = useTimelinePlayback(blueprint, engineRef, panel === 'time');
   const climate = useClimateControls(blueprint, engineRef);
+  const setArrivalHour = climate.setTimeOfDay;
+  const book = usePassport(
+    showWelcome ? null : blueprint,
+    tourIndex === null ? selection?.districtId : undefined
+  );
 
   // Spatial HUD, lenses, audio, tour, Zen mode
   const [activeLens, setActiveLens] = useState<CityLens>('architecture');
@@ -116,7 +121,7 @@ export function App() {
   // Refs for StrictMode engine re-hydration
   const loadedEngineVersionRef = useRef(0);
   const latestBlueprintRef = useRef<CityBlueprint | null>(null);
-  const latestDecisionPlanRef = useRef<MunicipalDecisionPlan | null>(null);
+  const latestDecisionPlanRef = useRef<CityConnections | null>(null);
   const latestComparisonRef = useRef<CityBlueprint | null>(null);
   const latestLensRef = useRef<CityLens>('architecture');
   const latestAutoOrbitRef = useRef(false);
@@ -146,8 +151,26 @@ export function App() {
     if (latestAutoOrbitRef.current) {
       engine.applyCameraPreset('orbit');
     }
-    if (showWelcome) engine.setHarbor(true);
+    if (showWelcome) {
+      engine.setHarbor(true);
+      engine.setTimeOfDay(lights[lightRef.current].hour ?? 18.48);
+    }
   }, [engineVersion, engineRef, showWelcome]);
+
+  useEffect(() => {
+    engineRef.current?.setCrossing(isLoading);
+  }, [isLoading, engineVersion, engineRef]);
+
+  // A choice made during the flight overrides the recommendation for this visit.
+  // Shared views are restored afterwards, unless the visitor changed the light.
+  useEffect(() => {
+    if (!blueprint || showWelcome || (!engineVersion && !engine.unavailable)) return;
+    const hour = lights[lightRef.current].hour;
+    if (hour !== null) {
+      shared.current.delete('tod');
+      setArrivalHour(hour);
+    }
+  }, [blueprint, showWelcome, engineVersion, engine.unavailable, setArrivalHour]);
 
   // Guided Tour stops derived from active blueprint
   const tourStops = useMemo(
@@ -175,27 +198,18 @@ export function App() {
 
   const applyCityPayload = useCallback(
     (payload: GitHubProfilePayload, options?: { harbor?: boolean }) => {
-      rawPayloadRef.current = payload;
       const previous =
         payload.source === 'showcase'
           ? undefined
           : readVisits().find((v) => v.account === payload.user.login.toLowerCase());
-      let nextBlueprint = buildCityBlueprint(payload, { previous });
+      const nextBlueprint = buildCityBlueprint(payload, { previous });
       compareRequest.current++;
       setIsCompareLoading(false);
       setChanges(recordVisit(payload, nextBlueprint, previous));
       setPanel(null);
       setZenMode(false);
       setShowTransit(true);
-      setAiError(null);
-      const cacheKey = computeProfileFingerprint(payload);
-      const cachedPlan = getCachedDecisionSync(cacheKey);
-      const plan = options?.harbor ? null : cachedPlan;
-
-      if (plan) {
-        nextBlueprint = withDecisionCritique(nextBlueprint, plan);
-      }
-
+      const plan = options?.harbor ? null : planConnections(nextBlueprint);
       setBlueprint(nextBlueprint);
       setComparisonBlueprint(null);
       setCustomRoute(null);
@@ -211,42 +225,11 @@ export function App() {
       loadedEngineVersionRef.current = engineVersion;
 
       if (options?.harbor) engineRef.current?.setHarbor(true);
+      hasCity.current = true;
       setDecisionPlan(plan);
       if (plan && !options?.harbor) engineRef.current?.applyDecisionPlan(plan);
     },
     [engineRef, engineVersion, select, highlightLanguage, setRideTarget]
-  );
-
-  const handleTriggerAIDecisions = useCallback(
-    async (customKey?: string) => {
-      const requested = rawPayloadRef.current;
-      if (!requested) return;
-      setIsAIGenerating(true);
-      setAiError(null);
-      setErrorBanner(null);
-
-      try {
-        const plan = await executeGeminiMunicipalDecisions(
-          requested,
-          customKey,
-          setAiStatusMessage
-        );
-        if (requested !== rawPayloadRef.current) return;
-        setDecisionPlan(plan);
-        engineRef.current?.applyDecisionPlan(plan);
-        engineRef.current?.playChime?.('celebration');
-        setBlueprint((previous) => (previous ? withDecisionCritique(previous, plan) : previous));
-      } catch (err) {
-        if (requested !== rawPayloadRef.current) return;
-        const message = err instanceof Error ? err.message : 'Gemini Decision API failed';
-        setAiError(message);
-        setErrorBanner({ message });
-      } finally {
-        setIsAIGenerating(false);
-        setAiStatusMessage('');
-      }
-    },
-    [engineRef]
   );
 
   const handleSearchGitHub = useCallback(
@@ -278,20 +261,15 @@ export function App() {
       setErrorBanner(null);
       setIsLoading(true);
       setLoadingUser(cleaned);
-      setConstructionProgress({
-        phase: 'survey',
-        phaseIndex: 1,
-        totalPhases: 5,
-        percentage: 15,
-        headline: `Surveying @${cleaned}`,
-        detail: 'Reading public repositories from GitHub…',
-      });
+      setConstructionProgress(null);
 
       try {
         const payload = await fetchGitHubProfileWithProgress(
           cleaned,
           githubTokenRef.current,
-          setConstructionProgress,
+          (progress) => {
+            if (!controller.signal.aborted && progress.stats) setConstructionProgress(progress);
+          },
           { signal: controller.signal }
         );
 
@@ -312,10 +290,12 @@ export function App() {
       } catch (err) {
         if (controller.signal.aborted || abortRef.current !== controller) return;
         shared.current = new URLSearchParams();
-        if (!rawPayloadRef.current) {
+        if (!hasCity.current) {
           applyCityPayload(SHOWCASE_PROFILES['atelier-dev'], { harbor: true });
           setShowWelcome(true);
         }
+        if (hasCity.current && showWelcome)
+          engineRef.current?.setTimeOfDay(lights[lightRef.current].hour ?? 18.48);
         setErrorBanner({
           message:
             err instanceof Error ? err.message : 'Could not build city for this GitHub profile.',
@@ -328,10 +308,12 @@ export function App() {
         }
       }
     },
-    [applyCityPayload]
+    [applyCityPayload, engineRef, showWelcome]
   );
 
   const goHome = () => {
+    lightRef.current = 0;
+    setLight(0);
     shared.current = new URLSearchParams();
     applyCityPayload(SHOWCASE_PROFILES['atelier-dev'], { harbor: true });
     setShowWelcome(true);
@@ -530,7 +512,6 @@ export function App() {
         if (compareModalOpen) return setCompareModalOpen(false);
         if (postcardOpen) return setPostcardOpen(false);
         if (directoryOpen) return setDirectoryOpen(false);
-        if (aiMayorModalOpen) return setAiMayorModalOpen(false);
         if (zenMode) return setZenMode(false);
         if (panel) {
           if (panel === 'time') timeline.resetToPresent();
@@ -547,7 +528,6 @@ export function App() {
       if (
         showWelcome ||
         isLoading ||
-        aiMayorModalOpen ||
         compareModalOpen ||
         directoryOpen ||
         postcardOpen ||
@@ -589,7 +569,6 @@ export function App() {
     compareModalOpen,
     postcardOpen,
     directoryOpen,
-    aiMayorModalOpen,
     zenMode,
     tourIndex,
     rideTarget,
@@ -631,15 +610,13 @@ export function App() {
           onAudio={handleToggleAudio}
           unavailable={engine.unavailable}
           pending={waitingForScene}
+          light={light}
+          chooseLight={chooseLight}
         />
       )}
-      {waitingForScene && !showWelcome && !isLoading && (
-        <section className="gp-loading">
-          <p role="status">Preparing the skyline…</p>
-        </section>
-      )}
-      {showInteractiveHud && blueprint && (
+      {showInteractiveHud && blueprint && book && (
         <Atlas
+          book={book}
           key={blueprint.profile.login}
           city={blueprint}
           panel={panel}
@@ -678,6 +655,7 @@ export function App() {
           token={githubToken}
           setToken={setGithubToken}
           comparing={comparisonBlueprint}
+          connections={decisionPlan}
           tools={{
             directory: () => {
               closeDetails();
@@ -690,10 +668,6 @@ export function App() {
             compare: () => {
               closeDetails();
               setCompareModalOpen(true);
-            },
-            mayor: () => {
-              closeDetails();
-              setAiMayorModalOpen(true);
             },
             zen: () => {
               closeDetails();
@@ -798,7 +772,6 @@ export function App() {
       {postcardOpen && blueprint && (
         <PostcardModal
           blueprint={blueprint}
-          decisionPlan={decisionPlan}
           snapshotDataUrl={snapshotUrl}
           timeOfDay={climate.timeOfDay}
           comparison={comparisonBlueprint?.profile.login}
@@ -810,18 +783,26 @@ export function App() {
         />
       )}
 
-      {isLoading && (
+      {(isLoading || (waitingForScene && !showWelcome)) && (
         <CityConstructionSequence
-          username={loadingUser}
-          progress={constructionProgress}
+          key={loadingUser}
+          username={isLoading ? loadingUser : (blueprint?.profile.login ?? loadingUser)}
+          count={isLoading ? constructionProgress?.stats?.repoCount : blueprint?.districts.length}
+          light={light}
+          choose={chooseLight}
           onCancel={() => {
             abortRef.current?.abort();
             abortRef.current = null;
-            if (!blueprint) goHome();
+            if (!blueprint || !isLoading) goHome();
+            else if (showWelcome)
+              engineRef.current?.setTimeOfDay(lights[lightRef.current].hour ?? 18.48);
             setIsLoading(false);
             setConstructionProgress(null);
           }}
-          onLoadShowcase={() => void handleSearchGitHub('atelier-dev')}
+          onLoadShowcase={() => {
+            shared.current = new URLSearchParams();
+            void handleSearchGitHub('atelier-dev');
+          }}
         />
       )}
 
@@ -858,26 +839,6 @@ export function App() {
           onClose={() => setCompareModalOpen(false)}
         />
       )}
-
-      <AIMayorModal
-        open={aiMayorModalOpen}
-        isNightUI={isNightUI}
-        username={blueprint?.profile.login || loadingUser || 'developer'}
-        plan={decisionPlan}
-        isLoading={isAIGenerating}
-        statusMessage={aiStatusMessage}
-        errorMessage={aiError}
-        onClose={() => setAiMayorModalOpen(false)}
-        onGeneratePlan={handleTriggerAIDecisions}
-        onFlyToMonument={(idx) => {
-          select({ type: 'monument', monumentIndex: idx });
-          engineRef.current?.flyToMonument?.(idx);
-        }}
-        onInspectCorridor={(idx) => {
-          select({ type: 'transit_corridor', corridorIndex: idx });
-          engineRef.current?.flyToCorridor?.(idx);
-        }}
-      />
     </div>
   );
 }

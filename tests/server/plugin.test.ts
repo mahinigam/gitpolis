@@ -76,14 +76,15 @@ describe('createApiMiddleware — routing', () => {
     expect(onGithub).toHaveBeenCalledWith(req, res, 'ada%2Dlovelace');
   });
 
-  it('routes the Gemini decision endpoint', async () => {
+  it('retires the remote decision endpoint without forwarding the request', async () => {
     const { req, res, next, middleware } = callMiddleware('/api/gemini/decisions', {
       method: 'POST',
     });
 
     await middleware(req, res, next);
 
-    expect(onGemini).toHaveBeenCalledWith(req, res);
+    expect(onGemini).not.toHaveBeenCalled();
+    expect(responseOf(res).statusCode).toBe(410);
     expect(next).not.toHaveBeenCalled();
   });
 

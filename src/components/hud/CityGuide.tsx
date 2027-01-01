@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
-import { ArrowUpRight, ChevronRight, Search } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowUpRight, ChevronRight, Search, Stamp, Check } from 'lucide-react';
 import type { CityBlueprint, DistrictBlueprint, TourStop } from '../../domain/city/types';
-import { createGuide } from '../../domain/city/intelligence';
+import type { PassportState } from '../../app/hooks/usePassport';
 import type { Change } from '../../domain/city/memory';
 
 export function CityGuide({
+  guide,
   city,
   changes,
   onVisit,
@@ -14,6 +15,7 @@ export function CityGuide({
   onProfile,
 }: {
   city: CityBlueprint;
+  guide: PassportState['model'];
   changes: Change[];
   onVisit: (id: string) => void;
   onDirectory: () => void;
@@ -23,7 +25,7 @@ export function CityGuide({
 }) {
   const [query, setQuery] = useState('');
   const [cleared, setCleared] = useState(false);
-  const guide = useMemo(() => createGuide(city), [city]);
+
   const results = guide.search(query).slice(0, 8);
   const modeled = city.districts.filter((d) => d.rhythm?.peak != null).length;
   return (
@@ -129,26 +131,37 @@ export function CityGuide({
 export function DistrictStory({
   district: d,
   city,
-  visited,
+  book,
+  openBook,
   visit,
   details,
   peak,
 }: {
   district: DistrictBlueprint;
   city: CityBlueprint;
-  visited: Set<string>;
+  book: PassportState;
+  openBook: () => void;
   visit: (id: string) => void;
   details: () => void;
   peak?: (hour: number) => void;
 }) {
-  const model = useMemo(() => createGuide(city), [city]);
-  const match = model.nearby(d, visited);
+  const stamped = book.saved.includes(d.id);
+  const match = book.pick;
   const rhythm = d.rhythm;
   return (
     <>
       <h3>
         {d.primaryLanguage} · {d.repo.stargazersCount.toLocaleString()} stars
       </h3>
+      <div className="gp-stamp-row">
+        <button aria-pressed={stamped} onClick={() => book.toggle(d.id)}>
+          {stamped ? <Check /> : <Stamp />}
+          {stamped ? 'Stamped' : 'Stamp this place'}
+        </button>
+        <button onClick={openBook}>
+          Passport · {book.saved.length} <ChevronRight />
+        </button>
+      </div>
       <p>{d.repo.description}</p>
       <p>
         {d.repo.language
@@ -183,7 +196,7 @@ export function DistrictStory({
           )}
         </>
       )}
-      {d.aiRationale && <p>Mayor’s interpretation · {d.aiRationale}</p>}
+
       <div className="gp-quick">
         <button onClick={details}>View details</button>
         {city.source !== 'showcase' && (

@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
+  Stamp,
+  Sparkles,
   ArrowRight,
   ArrowUpRight,
   Bird,
@@ -30,11 +32,16 @@ import type { TimelineController } from '../../app/hooks/useTimelinePlayback';
 import type { Change } from '../../domain/city/memory';
 import { ProfileForm, SoundButton, Wordmark } from './Harbor';
 import { CityGuide, DistrictStory } from './CityGuide';
+import { Passport } from './Passport';
+import type { PassportState } from '../../app/hooks/usePassport';
+import type { CityConnections } from '../../domain/city/connections';
 import { TimelineScrubber } from './TimelineScrubber';
 import { MiniMap } from './MiniMap';
 
-export type Panel = 'explore' | 'guide' | 'more' | 'time' | 'search' | 'details' | 'map' | null;
+export type Panel =
+  'passport' | 'explore' | 'guide' | 'more' | 'time' | 'search' | 'details' | 'map' | null;
 const names = {
+  passport: 'My passport',
   guide: 'City guide',
   explore: 'Explore',
   more: 'City tools',
@@ -75,7 +82,6 @@ interface Props {
     directory: () => void;
     guide: () => void;
     compare: () => void;
-    mayor: () => void;
     zen: () => void;
   };
   orbit: boolean;
@@ -87,6 +93,8 @@ interface Props {
   token: string;
   setToken: (token: string) => void;
   comparing: CityBlueprint | null;
+  connections: CityConnections | null;
+  book: PassportState;
 }
 
 function Sheet({
@@ -167,7 +175,7 @@ function Ferry({
 export function Atlas(p: Props) {
   const { city, panel, open, engine, climate, timeline, tools } = p;
   const { selection, rideTarget, select, engineRef, setRideTarget } = engine;
-  const [visited, setVisited] = useState<Set<string>>(new Set());
+  const book = p.book;
   const [exploring, setExploring] = useState(false);
   const [cycle, setCycle] = useState(false);
   const district = city.districts.find((d) => d.id === selection?.districtId);
@@ -189,7 +197,6 @@ export function Atlas(p: Props) {
     engineRef.current?.applyCameraPreset('overview');
   };
   const visit = (id: string) => {
-    setVisited((prev) => new Set([...prev, ...(district ? [district.id] : []), id]));
     open(null);
     setRideTarget('none');
     select({ type: 'district', districtId: id });
@@ -246,6 +253,16 @@ export function Atlas(p: Props) {
           </button>
         </div>
         <div className="gp-row">
+          <button
+            className="gp-icon gp-book"
+            aria-label="My passport"
+            title="My passport"
+            aria-pressed={panel === 'passport'}
+            onClick={() => toggle('passport')}
+          >
+            <Stamp />
+            {book.saved.length > 0 && <b>{book.saved.length}</b>}
+          </button>
           {available && (
             <>
               <SoundButton enabled={p.audio} toggle={p.toggleAudio} />
@@ -309,7 +326,7 @@ export function Atlas(p: Props) {
               : city.source === 'mixed'
                 ? 'GitHub + estimates'
                 : 'GitHub'}{' '}
-            · {city.districts.length} districts
+            · {city.districts.length} {city.districts.length === 1 ? 'district' : 'districts'}
           </div>
           <h1>{title}</h1>
           {p.changes.length > 0 ? (
@@ -318,8 +335,14 @@ export function Atlas(p: Props) {
             </button>
           ) : (
             <p>
-              {city.biome.label} &nbsp;·&nbsp; {city.stats.totalBuildings} buildings
+              {city.biome.label} &nbsp;·&nbsp; {city.stats.totalBuildings}{' '}
+              {city.stats.totalBuildings === 1 ? 'building' : 'buildings'}
             </p>
+          )}
+          {book.pick && (
+            <button className="gp-try" onClick={() => visit(book.pick!.district.id)}>
+              <Sparkles /> {book.history.length ? 'Next stop' : 'Take me somewhere'} <ArrowRight />
+            </button>
           )}
         </section>
       )}
@@ -359,7 +382,8 @@ export function Atlas(p: Props) {
           <DistrictStory
             city={city}
             district={district}
-            visited={visited}
+            book={book}
+            openBook={() => open('passport')}
             visit={visit}
             details={() => open('details')}
             peak={
@@ -375,6 +399,23 @@ export function Atlas(p: Props) {
       )}
       {panel && panel !== 'details' && (
         <Sheet title={names[panel]} close={close} key={panel}>
+          {panel === 'passport' && (
+            <Passport
+              city={city}
+              book={book}
+              visit={visit}
+              connections={p.connections}
+              inspect={
+                available
+                  ? (s) => {
+                      if (s.type === 'transit_corridor' && !p.transit) p.toggleTransit();
+                      open(null);
+                      select(s);
+                    }
+                  : undefined
+              }
+            />
+          )}
           {panel === 'search' && (
             <>
               <ProfileForm onBuild={p.build} />
@@ -402,6 +443,7 @@ export function Atlas(p: Props) {
           )}
           {panel === 'guide' && (
             <CityGuide
+              guide={book.model}
               onProfile={() => {
                 close();
                 select({ type: 'plaza' });
@@ -416,6 +458,12 @@ export function Atlas(p: Props) {
           )}
           {panel === 'explore' && (
             <>
+              <button className="gp-option gp-pass-link" onClick={() => open('passport')}>
+                <Stamp /> My passport{' '}
+                <span>
+                  {book.history.length} / {city.districts.length} visited
+                </span>
+              </button>
               <button
                 className="gp-option"
                 onClick={() => {
@@ -585,10 +633,7 @@ export function Atlas(p: Props) {
                     <GitCompareArrows />
                     Compare cities
                   </button>
-                  <button className="gp-option" onClick={tools.mayor}>
-                    <Landmark />
-                    AI mayor · Gemini
-                  </button>
+
                   <button className="gp-option" onClick={tools.zen}>
                     <EyeOff />
                     Hide controls
