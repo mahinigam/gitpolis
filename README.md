@@ -18,9 +18,9 @@ GitPolis turns a public GitHub profile into an island you can explore. Each repo
 
 ## Your first trip
 
-Enter a GitHub username, an `@handle` or a GitHub profile URL. **Explore the sample city** opens Atelier Bay without fetching a GitHub profile. Both sample profiles ship with the app.
+The landing screen opens as a two-page passport with a live preview of Atelier Bay. Enter a GitHub username, an `@handle` or a GitHub profile URL and choose **Enter city**. Select **Atelier Bay** (or click the preview window) to explore without fetching a GitHub profile. Both sample profiles ship with the app.
 
-1. **Pick your light.** Choose Morning, Sunset or Night on the harbor screen or during the airship flight. Auto uses the city's recommended time. The illustrated skyline is seeded by the username. You can pause the animation, cancel the request or switch to the sample city.
+1. **Pick your light.** Choose Morning, Sunset or Night under **Arrival light** on the passport page or during the airship flight. Auto uses the city's recommended time. The illustrated skyline is seeded by the username. You can pause the animation, cancel the request or switch to the sample city.
 2. **Find a district.** Drag to orbit, scroll or pinch to zoom, and move with WASD or the arrow keys. Select a building to read its project story. Try **Take me somewhere** for an unvisited district.
 3. **Catch the Night ferry.** Select **Visit** to leave the boat for a nearby project. **Explore** also offers a guided tour, an island map, street view, a harbor cruise and a flight over the rooftops.
 4. **Stamp this place.** Open **My passport** to revisit stamped projects, inspect landmarks and follow connections between repositories.
@@ -121,7 +121,7 @@ Defaults work without a token. To override them, copy `.env.example` to `.env` o
 | Path                                                                   | Responsibility                                                                  |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | [src/app](./src/app)                                                   | Profile loading, scene lifecycle, climate, timeline, sharing and passport state |
-| [src/components](./src/components)                                     | Harbor, crossing, city controls, map, guide, project inspector and postcards    |
+| [src/components](./src/components)                                     | Open passport entry, crossing, city controls, map, guide, inspector and modals  |
 | [src/domain/city](./src/domain/city)                                   | Planning, architecture, climate, recommendations, connections and return visits |
 | [src/engine/CityScene.ts](./src/engine/CityScene.ts)                   | Three.js renderer, camera, lighting, selection and timeline growth              |
 | [src/engine/builders](./src/engine/builders)                           | Buildings, terrain, transit and monuments                                       |
